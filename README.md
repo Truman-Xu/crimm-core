@@ -24,13 +24,34 @@ s.xyz[0][s.mask(kind="protein", atom="CA")]
 - **Nothing is silent.** A guess or omission is an `Issue` with a code and a count.
 - **Checked on the whole PDB** against an independent reader: see [docs/SURVEY.md](docs/SURVEY.md).
 
-The design, and the proposed preparation and force-field layers, are in
-[docs/DESIGN.md](docs/DESIGN.md).
+## Prepare it for simulation
+
+```python
+plan = cc.prepare(top, ph=7.0)  # decides; changes nothing
+plan.decisions  # protonation, chain ends, rebuilt atoms, each with a reason
+ready = plan.apply()  # every atom in place
+
+system = cc.ForceField.charmm36().assign(ready)  # types, charges, parameters
+system.undefined  # residues the force field does not know
+
+from crimm_core.adaptors import charmm
+from crimm_core.adaptors.openmm import to_openmm
+
+charmm.export(system, "run")  # PSF, CRD, RTF, PRM and a script that loads them
+topology, omm_system, positions = to_openmm(system)
+```
+
+`crimm_core.adaptors.torch.to_torch` turns a topology or system into a graph of tensors, and
+`cc.write_cif` saves it.
+
+**Start with the notebook**: [examples/tour.ipynb](examples/tour.ipynb) goes through all of this
+with 3D views. It needs `pip install py3Dmol openmm jupyterlab`.
+
+The design and its known limits are in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Not there yet
 
-Building missing atoms and hydrogens, force-field parameters, and writing files. crimm does
-these today.
+Solvation, building of long missing loops, and parameters for arbitrary ligands.
 
 ## Development
 
@@ -43,6 +64,8 @@ pytest && cargo test --no-default-features
 ruff check . && ruff format --check . && cargo clippy
 ```
 
-`tools/build_ccd.py` rebuilds the bundled component dictionary.
+`tools/build_ccd.py` rebuilds the bundled component dictionary, `tools/build_charmm36.py` the
+bundled force field, and `tools/audit_system.py` checks preparation on a mirror of the PDB. The
+CHARMM36 files are those of the [MacKerell lab](https://mackerell.umaryland.edu).
 
 GPL-3.0-or-later.

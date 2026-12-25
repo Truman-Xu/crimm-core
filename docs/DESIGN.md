@@ -3,16 +3,14 @@
 crimm-core turns any PDB entry into arrays plus a chemical graph, and leaves force fields to
 adaptors. The evidence behind each decision is in [SURVEY.md](SURVEY.md).
 
-Status: layers 1 to 3 are built and tested. Layers 4 to 6 are proposed here and not built.
-
-| Layer | Module | Question it answers | Status |
-| --- | --- | --- | --- |
-| 1. CIF | `cif` (Rust) | What does the file say? | built |
-| 2. Structure | `mmcif`, `structure`, `conformers` | Which atoms, where, in what hierarchy? | built |
-| 3. Topology | `components`, `topology` | What is bonded, what is missing, where is it broken? | built |
-| 4. Preparation | `prepare` | Which protonation, termini, rebuilt atoms? | proposed |
-| 5. Force field | `forcefield` | Which atom types, charges, parameters? | proposed |
-| 6. Adaptors | `charmm`, `openmm`, `torch`, ... | How does another program want it? | proposed |
+| Layer | Module | Question it answers |
+| --- | --- | --- |
+| 1. CIF | `cif` (Rust) | What does the file say? |
+| 2. Structure | `mmcif`, `structure`, `conformers` | Which atoms, where, in what hierarchy? |
+| 3. Topology | `components`, `topology` | What is bonded, what is missing, where is it broken? |
+| 4. Preparation | `prepare` | Which protonation, termini, rebuilt atoms? |
+| 5. Force field | `forcefield` | Which atom types, charges, parameters? |
+| 6. Adaptors | `adaptors.charmm`, `.openmm`, `.torch` | How does another program want it? |
 
 Each layer uses only those above it. Nothing in layers 1 to 4 knows a force field.
 
@@ -76,56 +74,91 @@ Metal coordination is kept apart as `contacts`. Angles and dihedrals are enumera
 graph. The result also says what is missing (`missing`), where chains are broken (`breaks`)
 and which atoms form one molecule (`molecules`).
 
-## Proposed: preparation (layer 4)
+## Preparation (layer 4)
 
 ```python
 plan = cc.prepare(top, ph=7.0, termini="charged", breaks="cap")
-plan.decisions  # every change, as a table that can be read and edited
+plan.decisions  # every choice, with its reason, as a table
+plan = plan.choose(rows, "neutral")  # another plan; the first is unchanged
 ready = plan.apply()  # Topology with all atoms placed
 ```
 
-- **A plan before a change.** Protonation, terminus and rebuild choices are rows of a table.
-  The user can inspect or override one row; nothing has to be patched afterwards.
+- **A plan before a change.** Replacement, rebuilding, chain ends and protonation are rows of a
+  table. The user can inspect or override one row; nothing has to be patched afterwards.
 - **Missing heavy atoms** come from the CCD's ideal coordinates, superposed on the atoms that
-  are present, with torsions from a rotamer library. This works for every component, unlike
-  internal-coordinate tables, which exist only for force-field residues.
-- **A residue with too few atoms to orient** is reported and not guessed. The options are to
-  drop it (a break) or rebuild the backbone with an external tool.
+  are there. Free torsions are scanned and the least crowded kept. This works for every
+  component, unlike internal-coordinate tables, which exist only for force-field residues.
+- **A residue with too few atoms to orient** is left out or left alone, and reported.
+- **Breaks and termini** are the same thing: an open valence on a backbone atom. The ends of the
+  sequence are charged by default; ends at unobserved residues get a cap. A cap is a residue of
+  its own, outside the sequence (`seq_id` 0).
 - **Hydrogens** follow from the graph: hybridisation and formal charge give their number and
-  geometry. Protonation states are formal charges on the graph, not new residue names.
-- **Breaks and termini** are the same thing: an open valence on a backbone atom. Each gets a
-  cap, a charge or a neutral end by one rule, whatever the polymer.
+  geometry. Protonation states are formal charges, not residue names.
+- **Titratable groups are found in the graph**, so ligands and modified residues are treated like
+  the standard ones. Their pKa values are typical ones; pass `pka` for calculated values.
+- **Hydrogens in the file** count as evidence when they are there. The lack of one on a hydroxyl
+  or carboxyl does not, since refinement programs leave out what they cannot locate.
 
-## Proposed: force fields (layer 5)
+## Force fields (layer 5)
 
-Match each residue, together with the atoms it is linked to, against the force field's
-templates **by graph**, not by name. The key of an atom is its element, its number of
-hydrogens and its links out of the residue.
+Each residue, with what it is linked to, is matched against the force field's templates **by
+graph**, not by name. The key of an atom is its element, its number of hydrogens and its links
+out of the residue.
 
-- CHARMM patches become ordinary templates, made once by applying every patch to every
-  residue it fits. The user never names a patch.
-- Residue and atom names stay as deposited. The match gives the mapping, and the adaptor
-  writes the names the other program expects.
+- CHARMM patches become templates: every patch is applied to every residue it fits, when a
+  match needs it. Patches between two residues are cut into halves, so each cysteine of a
+  disulfide is matched by itself. The user never names a patch.
+- Residue and atom names stay as deposited. The match has the mapping, and the adaptor writes the
+  names the other program expects.
+- Chirality breaks ties, such as threonine and allo-threonine. A mirror image, such as a
+  D-amino acid, gets the parameters of the other hand with its CMAP mirrored, and an issue.
 - Impropers, CMAP and charge groups belong to the template and are created here.
-- A residue with no template is listed with its graph, ready for CGenFF, OpenFF or another
-  parameter source. The rest of the system is unaffected.
+- A residue with no template is listed in `System.undefined`, ready for CGenFF or another
+  parameter source. The rest of the system is unaffected. A term without parameters is listed in
+  `System.missing`, and exporting raises an error.
 
-**Feasibility.** `tools/forcefield_matching.py` tries this with the CHARMM files crimm bundles.
-All 20 amino acids, 4 ribonucleotides and 4 deoxyribonucleotides find their template, the DNA
-ones through patch-derived templates and no DNA-specific code. So do 438 of the 2,732 polymer
-components of the CCD. It also showed what the key needs:
+## Adaptors (layer 6)
 
-- hydrogen counts: without them dihydrouridine matches uridine;
-- the protonation state from layer 4: phosphoserine is neutral in the CCD, charged in CHARMM;
-- links out of the residue: aspartate and isoaspartate differ only there;
-- chirality, to break ties such as threonine and allo-threonine.
+An adaptor is a function from a topology or a typed system to another program's input. It owns
+that program's limits and conventions.
 
-## Proposed: adaptors (layer 6)
+- `charmm.export` writes PSF, CRD, and a topology and parameter file with exactly what the system
+  uses, so the result does not depend on the order in which force-field files are read. Segment
+  ids come from `segments`.
+- `openmm.to_openmm` builds the `System` directly, including pair corrections (NBFIX).
+- `torch.to_torch` gives a graph as tensors; `graph_arrays` the same without PyTorch.
+- `write_cif` keeps links and charges, so that a prepared structure survives being saved.
 
-An adaptor is a function from a typed system to another program's input. It owns that
-program's limits: 4-character segids, atom names, patches, file formats. For CHARMM it derives
-segids from `segments`, so no limit on chain ids reaches the data model. For machine learning
-it is almost nothing: `xyz`, `bond_index` and the integer columns are already tensors.
+## How layers 4 to 6 are checked
+
+- **Against CHARMM.** CHARMM generated 1CRN (disulfides), 1UBQ (water) and 1BNA (DNA) itself from
+  sequence and patches with the original files. The atoms, charges and each energy term agree with
+  those found here. The values are in `tests/data/charmm_energies.json`.
+- **Against OpenMM.** Its own reader of CHARMM files gives the energies of our direct route.
+- **Against chemistry.** Every C, N and O of a prepared structure has its valence, and partial
+  charges add up to the formal charge of each molecule.
+- **On the archive.** `tools/audit_system.py` prepared and typed every 300th entry (`--offset
+  150`, a sample not used in development): 662 entries, 10.9 million atoms, no crash, one entry
+  refused because it has only CA atoms.
+
+| | |
+| --- | --- |
+| Entries where some C, N or O has a wrong valence | 4, all with odd deposited links |
+| Polymer residues without a template | 335 of 597,802 (0.06%) |
+| Entries whose polymers are typed completely | 580 |
+| Entries typed completely, ligands included | 294 |
+| Entries with missing parameters | 7 |
+
+## Known limits
+
+- **Ligands** have templates only if CHARMM36 or the model compounds of CGenFF include them. That
+  is the main reason for incomplete entries. Lone pairs (halogens in CGenFF) are not supported.
+- **Terminal phosphates** have charge -2 at pH 7. The CHARMM36 files have only the singly charged
+  5' form, so they stay untyped until `plan.choose(rows, "protonated")` is used on them.
+- **Mirrored CMAP** terms cannot be expressed in a PSF; the direct OpenMM route has them.
+- **Hydrogen positions** of hydroxyls and waters are reasonable, not optimized: minimize before
+  dynamics.
+- **Solvation** and building of long missing loops are not part of this package yet.
 
 ## Choices worth knowing
 
@@ -134,9 +167,10 @@ it is almost nothing: `xyz`, `bond_index` and the integer columns are already te
 - **Not gemmi.** gemmi is excellent and is the reference in our tests. Its data model is a
   tree of objects, so using it would mean converting every atom, and its chemistry comes from
   a separate monomer library.
-- **The CCD is bundled** (9 MB, every component), so results need no network and do not change
-  between runs. `tools/build_ccd.py` refreshes it.
-- **No CHARMM names anywhere** in the core.
+- **The CCD is bundled** (9 MB, every component), and so are the CHARMM36 files (1 MB), so
+  results need no network and do not change between runs. `tools/build_ccd.py` and
+  `tools/build_charmm36.py` refresh them.
+- **No CHARMM names** in layers 1 to 4.
 
 ## Moving crimm over
 
@@ -146,7 +180,7 @@ adopt it in steps, each useful alone:
 
 1. crimm depends on crimm-core and offers `to_crimm(structure)`, so the current pipeline gets
    the new reader and its assemblies.
-2. Topology generation moves to layers 4 and 5; the PSF and CRD writers become the CHARMM
-   adaptor, checked against the existing golden files and pyCHARMM tests.
+2. Topology generation is replaced by layers 4 and 5, and the PSF and CRD writers by the CHARMM
+   adaptor.
 3. Loop building, solvation and visualisation move to the new `Structure`.
 4. The Biopython-derived entities are removed.
