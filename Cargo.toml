@@ -1,0 +1,25 @@
+[package]
+name = "crimm-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "GPL-3.0-or-later"
+description = "CIF reader and molecular graph kernels behind the crimm_core Python package"
+
+[lib]
+name = "_native"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+flate2 = "1.1"
+numpy = "0.30"
+pyo3 = { version = "0.30", features = ["abi3-py311"] }
+rustc-hash = "2"
+
+[features]
+default = ["extension-module"]
+extension-module = ["pyo3/extension-module"]
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
