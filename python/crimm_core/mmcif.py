@@ -129,7 +129,8 @@ class _SiteRows:
             )
         # Group: chains by first appearance, then sequence position, then file order.
         residue_of = residue_key[first]
-        order = np.lexsort((first, residue_of, self.seq_id[first], self.chain[first]))
+        place = _filled(self.seq_id, self.chain)[first]
+        order = np.lexsort((first, residue_of, place, self.chain[first]))
         position = np.empty_like(order)
         position[order] = np.arange(len(order))
         rows = first[order]
@@ -182,6 +183,20 @@ class _SiteRows:
             entity=entity_of[self.entity[first_of_chain]],
         )
         return atoms, residues, chains, xyz
+
+
+def _filled(seq_id: np.ndarray, chain: np.ndarray) -> np.ndarray:
+    """Sequence numbers in which residues without one, such as added caps, have that of
+    the residue before them in the chain; so they keep their place in the file."""
+    if not ((seq_id == 0).any() and (seq_id > 0).any()):
+        return seq_id
+    order = np.argsort(chain, kind="stable")
+    numbers = seq_id[order]
+    starts = np.r_[True, np.diff(chain[order]) != 0]
+    row = np.where((numbers > 0) | starts, np.arange(len(order)), 0)
+    out = np.empty_like(seq_id)
+    out[order] = numbers[np.maximum.accumulate(row)]
+    return out
 
 
 # ------------------------------------------------------------------------------ entities

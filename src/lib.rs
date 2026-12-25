@@ -2,6 +2,7 @@
 
 mod cif;
 mod graph;
+mod grid;
 
 use std::io::Read;
 use std::sync::Arc;
@@ -249,6 +250,40 @@ fn connected_components<'py>(
     Ok(graph::components(&graph).into_pyarray(py))
 }
 
+fn points(xyz: &PyReadonlyArray2<'_, f64>) -> PyResult<Vec<[f64; 3]>> {
+    let view = xyz.as_array();
+    if view.ncols() != 3 {
+        return Err(PyValueError::new_err("coordinates must have shape (n, 3)"));
+    }
+    Ok(view.rows().into_iter().map(|r| [r[0], r[1], r[2]]).collect())
+}
+
+/// Pairs (row of `queries`, row of `xyz`) at most `cutoff` apart, sorted.
+#[pyfunction]
+fn neighbors<'py>(
+    py: Python<'py>,
+    queries: PyReadonlyArray2<'py, f64>,
+    xyz: PyReadonlyArray2<'py, f64>,
+    cutoff: f64,
+) -> PyResult<Bound<'py, PyArray2<i32>>> {
+    if !(cutoff > 0.0 && cutoff.is_finite()) {
+        return Err(PyValueError::new_err("the cutoff must be a positive number"));
+    }
+    let (queries, xyz) = (points(&queries)?, points(&xyz)?);
+    let flat = py.detach(|| {
+        let grid = grid::Grid::new(&xyz, cutoff);
+        let (mut flat, mut found) = (Vec::new(), Vec::new());
+        for (i, query) in queries.iter().enumerate() {
+            grid.around(query, &mut found);
+            for &j in &found {
+                flat.extend([i as u32, j]);
+            }
+        }
+        flat
+    });
+    Ok(matrix(py, flat, 2))
+}
+
 #[pymodule]
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("CifError", m.py().get_type::<CifError>())?;
@@ -258,5 +293,6 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(parse, m)?)?;
     m.add_function(wrap_pyfunction!(enumerate_paths, m)?)?;
     m.add_function(wrap_pyfunction!(connected_components, m)?)?;
+    m.add_function(wrap_pyfunction!(neighbors, m)?)?;
     Ok(())
 }

@@ -13,6 +13,9 @@ dynamic = ["version"]
 
 [project.optional-dependencies]
 test = ["pytest>=7", "gemmi>=0.7", "hypothesis>=6"]
+notebook = ["py3Dmol>=2.1", "jupyterlab>=4"]
+openmm = ["openmm>=8.1"]
+torch = ["torch>=2"]
 
 [tool.maturin]
 python-source = "python"

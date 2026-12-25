@@ -16,6 +16,7 @@ from ._native import connected_components, enumerate_paths
 from .columns import Columns, dense, ranges
 from .components import ComponentLibrary
 from .errors import Issue, StructureError
+from .layout import HYDROGENS, Layout, lay_out
 from .structure import Structure
 
 # Atoms that join residue i to i + 1: peptides, nucleic acids, peptide nucleic acids.
@@ -23,7 +24,6 @@ BACKBONE_LINKS = (("C", "N"), ("O3'", "P"), ("C'", "N1'"))
 MAX_BACKBONE_BOND = 2.5  # Angstrom; ideal C-N is 1.33 and O3'-P 1.61
 DISULFIDE_BOND = (1.5, 2.5)  # Angstrom; ideal 2.05. Closer sulfurs belong to overlapping models
 MAX_HYDROGEN_BOND = 1.4  # Angstrom, covalent; ideal 0.9 to 1.35
-HYDROGENS = ("H", "D")
 MAX_HEAVY_NEIGHBORS = {"C": 4, "N": 4, "O": 2}
 PHOSPHATE = ("P", "OP1", "OP2", "OP3")
 
@@ -65,6 +65,7 @@ class Topology:
     missing: Missing
     undefined: np.ndarray  # residues without a component definition
     unexpected: np.ndarray  # atoms that their component does not have
+    components: ComponentLibrary  # the definitions used, one for each residue name
     issues: tuple[Issue, ...]
 
     def __repr__(self) -> str:
@@ -92,6 +93,14 @@ class Topology:
         """Every bonded i-j-k-l once, as an (n, 4) index array."""
         return self._paths[1]
 
+    def without(self, residues) -> "Topology":
+        """The topology without some residues, given as rows or as a mask."""
+        from .editing import remove
+
+        gone = np.zeros(len(self.structure.residues), bool)
+        gone[residues] = True
+        return remove(self, gone[self.structure.atoms.residue])
+
     @functools.cached_property
     def molecules(self) -> np.ndarray:
         """The covalently connected molecule each atom belongs to."""
@@ -99,13 +108,21 @@ class Topology:
 
     @functools.cached_property
     def segments(self) -> np.ndarray:
-        """The unbroken polymer stretch each residue belongs to; -1 outside polymers."""
-        residues = self.structure.residues
+        """The unbroken polymer stretch each residue belongs to; -1 outside polymers. Caps
+        belong to the stretch they are bonded to."""
+        s = self.structure
+        residues, n = s.residues, len(s.residues)
+        ends = np.sort(s.atoms.residue[np.stack([self.bonds.a, self.bonds.b])], axis=0)
+        joined = np.zeros(n + 1, bool)  # to the residue before
+        joined[ends[1][ends[1] == ends[0] + 1]] = True
+        joined[:-1] &= np.r_[False, np.diff(residues.chain) == 0]
         polymer = residues.seq_id > 0
-        starts = np.r_[True, np.diff(residues.chain) != 0]
-        starts[self.breaks.after] = True
-        numbered = np.cumsum(starts & polymer) - 1
-        return np.where(polymer, numbered, -1)
+        beside = (joined[:-1] & np.r_[False, polymer[:-1]]) | (
+            joined[1:] & np.r_[polymer[1:], False]
+        )
+        member = polymer | beside
+        starts = member & ~(joined[:-1] & np.r_[False, member[:-1]])
+        return np.where(member, np.cumsum(starts) - 1, -1)
 
 
 def build_topology(structure: Structure, components: ComponentLibrary | None = None) -> Topology:
@@ -121,10 +138,10 @@ def build_topology(structure: Structure, components: ComponentLibrary | None = N
             "the structure has alternate locations, so its bonds are ambiguous; "
             "choose one conformer first with structure.conformer()"
         )
-    slots = _lay_out(s, components)
+    slots = lay_out(s, components)
     issues = []
     attached = _extra_hydrogens(s, slots.unexpected)
-    parts = [slots.component_bonds(), attached]
+    parts = [_component_bonds(slots), attached]
     unexpected = np.setdiff1d(slots.unexpected, attached.a)
     contacts, links = _linked(s, issues)
     backbone, breaks = _backbone(s, links)
@@ -156,93 +173,38 @@ def build_topology(structure: Structure, components: ComponentLibrary | None = N
         bonds=bonds,
         contacts=contacts,
         breaks=breaks,
-        missing=_without_free_phosphate(s, slots.missing()),
+        missing=_without_free_phosphate(s, _missing(slots)),
         undefined=slots.undefined,
         unexpected=unexpected,
+        components=slots.library,
         issues=tuple(issues),
     )
 
 
-def _lay_out(s: Structure, components: ComponentLibrary | None) -> "_Slots":
-    """Match the residues to their definitions.
-
-    The CCD goes before the file's own definitions, which lack charges and leaving atoms.
-    But the CCD may have renamed atoms since the entry was written (QPJ in 7RBI), so a
-    component whose atoms it does not know is taken from the file.
-    """
-    library = ComponentLibrary.gather(
-        s.residues.name, components, ComponentLibrary.ccd(), s.components
+def _component_bonds(slots: Layout) -> Bonds:
+    starts = slots.library.bond_offsets
+    known = np.flatnonzero(slots.component >= 0)
+    counts = np.diff(starts)[slots.component[known]]
+    bonds = slots.library.bonds[ranges(starts[slots.component[known]], counts)]
+    base = np.repeat(slots.base[known], counts)
+    a, b = slots.atom[base + bonds.a], slots.atom[base + bonds.b]
+    both = (a >= 0) & (b >= 0)
+    return Bonds(
+        a[both],
+        b[both],
+        bonds.order[both],
+        bonds.aromatic[both],
+        np.full(int(both.sum()), "component"),
     )
-    slots = _Slots(s, library)
-    strange = slots.unexpected[~np.isin(s.atoms.element[slots.unexpected], HYDROGENS)]
-    if len(strange) == 0:
-        return slots
-    own = ComponentLibrary.gather(s.residues.name[s.atoms.residue[strange]], s.components)
-    own = own.take(np.flatnonzero(np.diff(own.atom_offsets) > 0))
-    if len(own) == 0:
-        return slots
-    other = _Slots(s, own | library)
-    return other if len(other.unexpected) < len(slots.unexpected) else slots
 
 
-class _Slots:
-    """Every residue laid over its definition: one slot for each defined atom, holding the
-    row of the atom or -1. Bonds and missing atoms are then lookups."""
-
-    def __init__(self, s: Structure, library: ComponentLibrary):
-        self.library = library
-        self.component = library.find(s.residues.name)
-        n_defined = np.diff(library.atom_offsets)
-        self.undefined = np.flatnonzero(self.component < 0)
-        self.count = np.where(self.component >= 0, n_defined[self.component], 0)
-        self.base = np.cumsum(self.count) - self.count
-        self.atom = np.full(int(self.count.sum()), -1, np.int64)
-
-        position = self._positions(s)
-        found = position >= 0
-        self.atom[self.base[s.atoms.residue[found]] + position[found]] = np.flatnonzero(found)
-        defined = self.component[s.atoms.residue] >= 0
-        self.unexpected = np.flatnonzero(defined & ~found)
-
-    def _positions(self, s: Structure) -> np.ndarray:
-        """Where each atom stands in its component's definition; -1 if it does not."""
-        defined = self.library.atoms
-        names, code = np.unique(np.concatenate([defined.name, s.atoms.name]), return_inverse=True)
-        n, span = len(defined), len(names)
-        keys = defined.component.astype(np.int64) * span + code[:n]
-        order = np.argsort(keys, kind="stable")
-        component = self.component[s.atoms.residue]
-        wanted = component * span + code[n:]
-        at = np.searchsorted(keys[order], wanted)
-        at = order[np.minimum(at, n - 1)] if n else np.zeros(len(wanted), np.int64)
-        if n == 0:
-            return np.full(len(wanted), -1)
-        hit = (component >= 0) & (keys[at] == wanted)
-        return np.where(hit, at - self.library.atom_offsets[component], -1)
-
-    def component_bonds(self) -> Bonds:
-        starts = self.library.bond_offsets
-        known = np.flatnonzero(self.component >= 0)
-        counts = np.diff(starts)[self.component[known]]
-        bonds = self.library.bonds[ranges(starts[self.component[known]], counts)]
-        base = np.repeat(self.base[known], counts)
-        a, b = self.atom[base + bonds.a], self.atom[base + bonds.b]
-        both = (a >= 0) & (b >= 0)
-        return Bonds(
-            a[both],
-            b[both],
-            bonds.order[both],
-            bonds.aromatic[both],
-            np.full(int(both.sum()), "component"),
-        )
-
-    def missing(self) -> Missing:
-        known = np.flatnonzero(self.component >= 0)
-        starts = self.library.atom_offsets[self.component[known]]
-        atoms = self.library.atoms[ranges(starts, self.count[known])]
-        residue = np.repeat(known, self.count[known])
-        lost = (self.atom < 0) & ~atoms.leaving & ~np.isin(atoms.element, HYDROGENS)
-        return Missing(residue[lost], atoms.name[lost], atoms.element[lost])
+def _missing(slots: Layout) -> Missing:
+    known = np.flatnonzero(slots.component >= 0)
+    starts = slots.library.atom_offsets[slots.component[known]]
+    atoms = slots.library.atoms[ranges(starts, slots.count[known])]
+    residue = np.repeat(known, slots.count[known])
+    lost = (slots.atom < 0) & ~atoms.leaving & ~np.isin(atoms.element, HYDROGENS)
+    return Missing(residue[lost], atoms.name[lost], atoms.element[lost])
 
 
 def _extra_hydrogens(s: Structure, unexpected: np.ndarray) -> Bonds:

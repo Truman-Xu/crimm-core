@@ -41,3 +41,8 @@ def enumerate_paths(
     n_atoms: int, bonds: NDArray[np.int32]
 ) -> tuple[NDArray[np.int32], NDArray[np.int32]]: ...
 def connected_components(n_atoms: int, bonds: NDArray[np.int32]) -> NDArray[np.int32]: ...
+def neighbors(
+    queries: NDArray[np.float64], xyz: NDArray[np.float64], cutoff: float
+) -> NDArray[np.int32]:
+    """Pairs (row of `queries`, row of `xyz`) at most `cutoff` apart, sorted. Points that
+    are not finite have no neighbours."""

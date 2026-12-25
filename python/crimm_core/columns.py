@@ -1,6 +1,7 @@
 """Tables of equally long, read-only NumPy columns."""
 
 import dataclasses
+import html
 from typing import Self
 
 import numpy as np
@@ -39,6 +40,23 @@ class Columns:
         names = ", ".join(self._columns())
         return f"<{type(self).__name__}: {len(self)} rows of {names}>"
 
+    def to_dict(self) -> dict[str, np.ndarray]:
+        """The columns by name, e.g. for `pandas.DataFrame(table.to_dict())`."""
+        return self._columns()
+
+    def _repr_html_(self, most: int = 20) -> str:
+        """The first rows as a table, for notebooks."""
+        columns = {n: c for n, c in self._columns().items()}
+        head = "".join(f"<th>{name}</th>" for name in ["", *columns])
+        body = "".join(
+            f"<tr><th>{i}</th>"
+            + "".join(f"<td>{html.escape(_shown(c[i]))}</td>" for c in columns.values())
+            + "</tr>"
+            for i in range(min(len(self), most))
+        )
+        more = f"<p>{len(self)} rows</p>" if len(self) > most else ""
+        return f"<table><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>{more}"
+
     def replace(self, **columns) -> Self:
         return dataclasses.replace(self, **columns)
 
@@ -47,6 +65,10 @@ class Columns:
         tables = list(tables)
         names = [f.name for f in dataclasses.fields(cls)]
         return cls(**{n: np.concatenate([getattr(t, n) for t in tables]) for n in names})
+
+
+def _shown(value) -> str:
+    return f"{value:.3f}" if isinstance(value, np.floating) else str(value)
 
 
 def dense(*keys) -> tuple[np.ndarray, np.ndarray]:

@@ -32,6 +32,7 @@ class ComponentAtoms(Columns):
     element: np.ndarray
     charge: np.ndarray  # formal charge
     leaving: np.ndarray  # leaves when the component is linked to another
+    xyz: np.ndarray  # (n, 3) idealized coordinates in Angstrom; NaN if not known
 
 
 @dataclasses.dataclass(frozen=True, eq=False, repr=False)
@@ -178,6 +179,7 @@ class ComponentLibrary:
             for part in ("entries", "atoms", "bonds")
             for name, column in getattr(self, part)._columns().items()
         }
+        columns["atoms.xyz"] = _pack_xyz(columns["atoms.xyz"])
         np.savez_compressed(path, **columns)
 
     @classmethod
@@ -187,6 +189,7 @@ class ComponentLibrary:
             for key in data.files:
                 part, name = key.split(".")
                 parts[part][name] = data[key]
+        parts["atoms"]["xyz"] = _unpack_xyz(parts["atoms"]["xyz"])
         return cls(
             ComponentEntries(**parts["entries"]),
             ComponentAtoms(**parts["atoms"]),
@@ -220,7 +223,35 @@ def _read_atoms(table: cif.Table, row_of: dict[str, int]) -> tuple:
         normalize_elements(cif.strings(table, "type_symbol", "X")),
         table.ints("charge", 0).astype(np.int8),
         _flags(table, "pdbx_leaving_atom_flag"),
+        _read_xyz(table),
     )
+
+
+def _read_xyz(table: cif.Table) -> np.ndarray:
+    """The ideal coordinates; those of the model for components that have none."""
+
+    def columns(pattern):
+        return np.stack([table.floats(pattern.format(axis), np.nan) for axis in "xyz"], axis=1)
+
+    ideal, model = columns("pdbx_model_Cartn_{}_ideal"), columns("model_Cartn_{}")
+    component, names = table.codes("comp_id", "")
+    incomplete = np.zeros(len(names), bool)
+    incomplete[component[np.isnan(ideal).any(axis=1)]] = True
+    return np.where(incomplete[component][:, None], model, ideal).astype(np.float32)
+
+
+def _pack_xyz(xyz: np.ndarray) -> np.ndarray:
+    """Coordinates as 16-bit integers in units of 0.002 Angstrom; the smallest means NaN."""
+    lost = ~(np.abs(xyz) < 65).all(axis=1)
+    packed = np.round(np.where(lost[:, None], 0, xyz) * 500).astype(np.int16)
+    packed[lost] = np.iinfo(np.int16).min
+    return packed
+
+
+def _unpack_xyz(packed: np.ndarray) -> np.ndarray:
+    xyz = packed.astype(np.float32) / 500
+    xyz[packed[:, 0] == np.iinfo(np.int16).min] = np.nan
+    return xyz
 
 
 def _read_bonds(table: cif.Table, row_of: dict[str, int]) -> tuple:
