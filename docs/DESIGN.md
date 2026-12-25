@@ -112,7 +112,7 @@ hydrogens and its links out of the residue.
 
 **Feasibility.** `tools/forcefield_matching.py` tries this with the CHARMM files crimm bundles.
 All 20 amino acids, 4 ribonucleotides and 4 deoxyribonucleotides find their template, the DNA
-ones through patch-derived templates and no DNA-specific code. So do 440 of the 2,732 polymer
+ones through patch-derived templates and no DNA-specific code. So do 438 of the 2,732 polymer
 components of the CCD. It also showed what the key needs:
 
 - hydrogen counts: without them dihydrouridine matches uridine;

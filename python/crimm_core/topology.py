@@ -21,7 +21,7 @@ from .structure import Structure
 # Atoms that join residue i to i + 1: peptides, nucleic acids, peptide nucleic acids.
 BACKBONE_LINKS = (("C", "N"), ("O3'", "P"), ("C'", "N1'"))
 MAX_BACKBONE_BOND = 2.5  # Angstrom; ideal C-N is 1.33 and O3'-P 1.61
-MAX_DISULFIDE_BOND = 2.5  # Angstrom; ideal 2.05
+DISULFIDE_BOND = (1.5, 2.5)  # Angstrom; ideal 2.05. Closer sulfurs belong to overlapping models
 MAX_HYDROGEN_BOND = 1.4  # Angstrom, covalent; ideal 0.9 to 1.35
 HYDROGENS = ("H", "D")
 MAX_HEAVY_NEIGHBORS = {"C": 4, "N": 4, "O": 2}
@@ -121,10 +121,7 @@ def build_topology(structure: Structure, components: ComponentLibrary | None = N
             "the structure has alternate locations, so its bonds are ambiguous; "
             "choose one conformer first with structure.conformer()"
         )
-    library = ComponentLibrary.gather(
-        s.residues.name, components, ComponentLibrary.ccd(), s.components
-    )
-    slots = _Slots(s, library)
+    slots = _lay_out(s, components)
     issues = []
     attached = _extra_hydrogens(s, slots.unexpected)
     parts = [slots.component_bonds(), attached]
@@ -164,6 +161,28 @@ def build_topology(structure: Structure, components: ComponentLibrary | None = N
         unexpected=unexpected,
         issues=tuple(issues),
     )
+
+
+def _lay_out(s: Structure, components: ComponentLibrary | None) -> "_Slots":
+    """Match the residues to their definitions.
+
+    The CCD goes before the file's own definitions, which lack charges and leaving atoms.
+    But the CCD may have renamed atoms since the entry was written (QPJ in 7RBI), so a
+    component whose atoms it does not know is taken from the file.
+    """
+    library = ComponentLibrary.gather(
+        s.residues.name, components, ComponentLibrary.ccd(), s.components
+    )
+    slots = _Slots(s, library)
+    strange = slots.unexpected[~np.isin(s.atoms.element[slots.unexpected], HYDROGENS)]
+    if len(strange) == 0:
+        return slots
+    own = ComponentLibrary.gather(s.residues.name[s.atoms.residue[strange]], s.components)
+    own = own.take(np.flatnonzero(np.diff(own.atom_offsets) > 0))
+    if len(own) == 0:
+        return slots
+    other = _Slots(s, own | library)
+    return other if len(other.unexpected) < len(slots.unexpected) else slots
 
 
 class _Slots:
@@ -350,11 +369,12 @@ def _unstated_disulfides(s: Structure, links: Bonds, issues) -> Bonds:
     order = np.argsort(xyz[:, 0], kind="stable")
     sulfur, xyz = sulfur[order], xyz[order]
     # sweep along x: only neighbours in the sorted order can be close
-    stops = np.searchsorted(xyz[:, 0], xyz[:, 0] + MAX_DISULFIDE_BOND, side="right")
+    stops = np.searchsorted(xyz[:, 0], xyz[:, 0] + DISULFIDE_BOND[1], side="right")
     here = np.arange(len(sulfur))
     counts = np.maximum(stops - here - 1, 0)
     i, j = np.repeat(here, counts), ranges(here + 1, counts)
-    close = np.linalg.norm(xyz[i] - xyz[j], axis=1) <= MAX_DISULFIDE_BOND
+    distance = np.linalg.norm(xyz[i] - xyz[j], axis=1)
+    close = (distance >= DISULFIDE_BOND[0]) & (distance <= DISULFIDE_BOND[1])
     if close.any():
         issues.append(
             Issue("disulfide-inferred", "disulfides found by distance only", int(close.sum()))

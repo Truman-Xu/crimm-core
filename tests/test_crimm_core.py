@@ -384,6 +384,29 @@ def test_links_that_break_valence_lose_to_the_chemistry():
     assert {i.code: i.count for i in t.issues} == {"link-impossible": 2}
 
 
+def test_the_file_defines_a_component_whose_atoms_the_ccd_renamed():
+    """In the CCD, MOH (methanol) has the atoms C and O; this file calls them CX and OX."""
+    definition = (
+        "_chem_comp.id MOH\n_chem_comp.type non-polymer\n"
+        "loop_\n_chem_comp_atom.comp_id\n_chem_comp_atom.atom_id\n_chem_comp_atom.type_symbol\n"
+        "MOH CX C\nMOH OX O\n"
+        "_chem_comp_bond.comp_id MOH\n_chem_comp_bond.atom_id_1 CX\n"
+        "_chem_comp_bond.atom_id_2 OX\n_chem_comp_bond.value_order SING\n"
+    )
+    rows = [(a, ".", "MOH", "A", 1, ".", 1, x, 1, 1) for a, x in (("CX", 0), ("OX", 1.4))]
+    assert len(make(*rows).topology().unexpected) == 2
+    t = make(*rows, extra=definition).topology()
+    assert len(t.bonds) == 1 and len(t.unexpected) == 0
+
+
+def test_sulfurs_of_overlapping_chains_are_not_a_disulfide():
+    def pair(x):
+        rows = [("SG", ".", "CYS", c, 1, 1, 1, at, 1, 1) for c, at in (("A", 0), ("B", x))]
+        return len(make(*rows).topology().bonds)
+
+    assert [pair(0.4), pair(2.05), pair(3.0)] == [0, 1, 0]
+
+
 def test_custom_component_definition():
     block = b"""data_X
 _chem_comp.id ZZZ
