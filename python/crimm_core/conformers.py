@@ -128,9 +128,8 @@ def _belongs(s: Structure, atoms, targets) -> np.ndarray:
     """Whether each atom's name is part of the component of its target residue."""
     if len(atoms) == 0:
         return np.empty(0, bool)
-    names = np.unique(s.residues.name[targets])
-    library = s.components | ComponentLibrary.ccd().take(
-        [i for i in ComponentLibrary.ccd().find(names) if i >= 0]
+    library = ComponentLibrary.gather(
+        s.residues.name[targets], ComponentLibrary.ccd(), s.components
     )
     known = set(
         zip(

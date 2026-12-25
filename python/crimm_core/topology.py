@@ -121,17 +121,18 @@ def build_topology(structure: Structure, components: ComponentLibrary | None = N
             "the structure has alternate locations, so its bonds are ambiguous; "
             "choose one conformer first with structure.conformer()"
         )
-    library = _library_for(s, components)
+    library = ComponentLibrary.gather(
+        s.residues.name, components, ComponentLibrary.ccd(), s.components
+    )
     slots = _Slots(s, library)
     issues = []
     attached = _extra_hydrogens(s, slots.unexpected)
     parts = [slots.component_bonds(), attached]
     unexpected = np.setdiff1d(slots.unexpected, attached.a)
     contacts, links = _linked(s, issues)
-    parts.append(links)
     backbone, breaks = _backbone(s, links)
-    parts.append(backbone)
-    parts.append(_unstated_disulfides(s, links, issues))
+    # Of bonds given twice the first stays, so a stated peptide bond counts as backbone.
+    parts += [backbone, links, _unstated_disulfides(s, links, issues)]
     bonds = Bonds.concatenate(parts)
     low, high = np.minimum(bonds.a, bonds.b), np.maximum(bonds.a, bonds.b)
     _, first = dense(low, high)
@@ -163,19 +164,6 @@ def build_topology(structure: Structure, components: ComponentLibrary | None = N
         unexpected=unexpected,
         issues=tuple(issues),
     )
-
-
-def _library_for(s: Structure, components) -> ComponentLibrary:
-    """The definitions of the components present, from the first source that has them."""
-    names = np.unique(s.residues.name)
-    picked = None
-    for library in (components, ComponentLibrary.ccd(), s.components):
-        if library is None:
-            continue
-        rows = library.find(names)
-        part = library.take(rows[rows >= 0])
-        picked = part if picked is None else picked | part
-    return picked
 
 
 class _Slots:

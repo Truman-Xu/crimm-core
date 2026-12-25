@@ -264,7 +264,7 @@ pub fn parse(data: &[u8]) -> Result<Vec<Block>, CifError> {
         lexer.at = 3; // UTF-8 byte order mark
     }
     let mut blocks: Vec<Block> = Vec::new();
-    let mut parent = 0; // block that holds the open save frame
+    let mut parent = None; // the data block; `current` differs from it in a save frame
     let mut current: Option<usize> = None;
     let mut token = lexer.next()?;
     loop {
@@ -273,15 +273,21 @@ pub fn parse(data: &[u8]) -> Result<Vec<Block>, CifError> {
             Token::End => break,
             Token::Block(name) => {
                 blocks.push(Block { name: text(data, name), ..Block::default() });
-                parent = blocks.len() - 1;
-                current = Some(parent);
+                parent = Some(blocks.len() - 1);
+                current = parent;
                 lexer.next()?
             }
             Token::Frame(name) if name.is_empty() => {
-                current = Some(parent);
+                if current == parent {
+                    return Err(lexer.error(here, "save_ closes a frame that is not open"));
+                }
+                current = parent;
                 lexer.next()?
             }
             Token::Frame(name) => {
+                if parent.is_none() || current != parent {
+                    return Err(lexer.error(here, "save frame outside a data block"));
+                }
                 blocks.push(Block { name: text(data, name), ..Block::default() });
                 current = Some(blocks.len() - 1);
                 lexer.next()?

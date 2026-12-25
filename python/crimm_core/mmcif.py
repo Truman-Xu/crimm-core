@@ -13,6 +13,7 @@ from .columns import dense
 from .components import ComponentLibrary, normalize_elements
 from .errors import Issue, StructureError
 from .structure import (
+    KINDS_OF_POLYMER,
     Assembly,
     Atoms,
     Cell,
@@ -35,6 +36,7 @@ POLYMER_KINDS = {
     "peptide nucleic acid": "pna",
 }
 WATERS = ("HOH", "DOD", "WAT")
+LINKING = ("linking", "terminus")  # endings of the chem_comp.type of polymer residues
 
 
 def read(source, block: str | int = 0) -> Structure:
@@ -64,6 +66,7 @@ def from_block(block: cif.Block) -> Structure:
     components = ComponentLibrary.from_blocks([block])
     entities, entity_row = _read_entities(block, rows, components, issues)
     atoms, residues, chains, xyz = rows.tables(entity_row, issues)
+    residues = _number_polymers(residues, chains, entities, components, issues)
     return Structure(
         atoms=atoms,
         residues=residues,
@@ -93,6 +96,10 @@ class _SiteRows:
         self.chain, self.chain_ids = either("label_asym_id", "auth_asym_id")
         self.auth_chain, self.auth_chain_ids = either("auth_asym_id", "label_asym_id")
         self.entity, self.entity_ids = site.codes("label_entity_id", "")
+        if "" in self.entity_ids:  # a chain without an entity is one of its own
+            unknown = self.entity == self.entity_ids.index("")
+            self.entity = np.where(unknown, len(self.entity_ids) + self.chain, self.entity)
+            self.entity_ids += [f"chain {name}" for name in self.chain_ids]
         self.residue, self.residue_names = either("label_comp_id", "auth_comp_id")
         self.atom, self.atom_names = either("label_atom_id", "auth_atom_id")
         self.altloc, self.altlocs = site.codes("label_alt_id", "")
@@ -168,7 +175,7 @@ class _SiteRows:
             auth_seq_id=self.auth_seq_id[first_of_residue],
             ins_code=np.array(self.ins_codes)[self.ins_code[first_of_residue]],
         )
-        entity_of = np.array([entity_row[i] for i in self.entity_ids])
+        entity_of = np.array([entity_row.get(i, -1) for i in self.entity_ids])
         chains = Chains(
             id=np.array(self.chain_ids)[self.chain[first_of_chain]],
             auth_id=np.array(self.auth_chain_ids)[self.auth_chain[first_of_chain]],
@@ -185,10 +192,8 @@ def _read_entities(block, rows: _SiteRows, components, issues):
     table = block["entity"]
     found = {i: (kind, about) for i, kind, about in table.rows("id", "type", "pdbx_description")}
     polymers = dict(block["entity_poly"].rows("entity_id", "type"))
-    first_row = {}  # one atom_site row of each entity
     _, firsts = dense(rows.entity)
-    for row in firsts.tolist():
-        first_row[rows.entity_ids[rows.entity[row]]] = row
+    first_row = {rows.entity_ids[rows.entity[row]]: row for row in firsts.tolist()}
     guessed = [i for i in first_row if i not in found]
     if guessed:
         issues.append(
@@ -211,6 +216,7 @@ def _read_entities(block, rows: _SiteRows, components, issues):
 
 
 def _kind(stated, polymer_type, row, rows: _SiteRows, components) -> str:
+    """The kind of an entity; `row` is its first row in atom_site, None if it has none."""
     if polymer_type:
         return POLYMER_KINDS.get(polymer_type, "polymer")
     if row is None:
@@ -220,37 +226,57 @@ def _kind(stated, polymer_type, row, rows: _SiteRows, components) -> str:
         return "water"
     if stated == "branched":
         return "glycan"
-    if stated == "polymer" or (stated is None and rows.seq_id[row] > 0):
-        return _polymer_kind(residue, components)
+    component_type = str(_component_types([residue], components)[0])
+    if stated is None and component_type.endswith(LINKING):
+        same = rows.entity == rows.entity[row]
+        stated = "polymer" if len(np.unique(rows.auth_seq_id[same])) > 1 else None
+    if stated == "polymer":
+        words = (("peptide", "protein"), ("dna", "dna"), ("rna", "rna"))
+        return next((kind for word, kind in words if word in component_type), "polymer")
     return "ion" if _is_single_atom(residue, components) else "ligand"
 
 
-def _definition(residue: str, components: ComponentLibrary):
-    """(library, row) of a component; the file's own definition goes first."""
-    for library in (components, ComponentLibrary.ccd()):
-        row = int(library.find([residue])[0])
+def _component_types(names, components: ComponentLibrary) -> np.ndarray:
+    """The chem_comp.type of each component, "" if neither the CCD nor the file has it."""
+    types = np.full(len(names), "", dtype="U64")
+    for library in (components, ComponentLibrary.ccd()):  # the CCD goes last and wins
+        rows = library.find(names)
+        types[rows >= 0] = library.entries.type[rows[rows >= 0]]
+    return types
+
+
+def _is_single_atom(residue: str, components: ComponentLibrary) -> bool:
+    for library in (ComponentLibrary.ccd(), components):
+        (row,) = library.find([residue])
         if row >= 0:
-            return library, row
-    return None, -1
+            return bool(np.diff(library.atom_offsets)[row] == 1)
+    return False
 
 
-def _polymer_kind(residue, components) -> str:
-    library, row = _definition(residue, components)
-    kind = str(library.entries.type[row]) if library else ""
-    for word, name in (("peptide", "protein"), ("dna", "dna"), ("rna", "rna")):
-        if word in kind:
-            return name
-    return "polymer"
+def _number_polymers(residues: Residues, chains, entities, components, issues) -> Residues:
+    """Number the residues of polymer chains for which the file gives no label_seq_id.
 
-
-def _is_single_atom(residue, components) -> bool:
-    library, row = _definition(residue, components)
-    if library is None:
-        return False
-    if np.diff(library.atom_offsets)[row] == 0:  # the file names it without its atoms
-        library = ComponentLibrary.ccd()
-        row = int(library.find([residue])[0])
-    return row >= 0 and np.diff(library.atom_offsets)[row] == 1
+    Positions count the residues present, so a gap in the chain shows only as a distance.
+    """
+    polymer = np.isin(entities.kind, KINDS_OF_POLYMER)[chains.entity]
+    polymer[residues.chain[residues.seq_id > 0]] = False
+    candidates = np.flatnonzero(polymer[residues.chain])
+    if len(candidates) == 0:
+        return residues
+    types = _component_types(residues.name[candidates], components)
+    rows = candidates[np.char.endswith(types, LINKING[0]) | np.char.endswith(types, LINKING[1])]
+    if len(rows) == 0:
+        return residues
+    chain = residues.chain[rows]
+    ins_code = np.unique(residues.ins_code[rows], return_inverse=True)[1]
+    place, _ = dense(chain, residues.auth_seq_id[rows], ins_code)
+    _, first, inverse = np.unique(chain, return_index=True, return_inverse=True)
+    seq_id = residues.seq_id.copy()
+    seq_id[rows] = place - place[first][inverse] + 1
+    issues.append(
+        Issue("sequence-missing", "polymer chains numbered by the residues present", len(first))
+    )
+    return residues.replace(seq_id=seq_id)
 
 
 def _read_sequences(block, entity_row) -> Sequences:

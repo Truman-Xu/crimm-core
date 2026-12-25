@@ -157,6 +157,30 @@ def test_kinds():
     assert set(load("6xu4").entities.kind.tolist()) == {"protein", "ion", "water"}
 
 
+def test_file_without_entities_or_sequence_numbers():
+    """Files from programs that write little more than coordinates still get a backbone."""
+    path = DATA / "1ejg.cif.gz"
+    gemmi = pytest.importorskip("gemmi")
+    pdb = gemmi.read_pdb_string(gemmi.read_structure(str(path)).make_pdb_string())
+    s = cc.read(io.StringIO(pdb.make_mmcif_document().as_string()))
+    assert s.entities.kind.tolist() == ["protein"]
+    assert "sequence-missing" in [i.code for i in s.issues]
+    c = s.conformer("B")
+    assert c.residues.seq_id.tolist() == list(range(1, 47))
+    t = c.topology()
+    assert np.sum(t.bonds.kind == "backbone") == 45 and t.molecules.max() == 0
+
+
+def test_chain_without_entity_is_classified_on_its_own():
+    s = make(
+        ("N", ".", "ALA", "A", "?", 1, 1, 0, 1, 1),
+        ("N", ".", "GLY", "A", "?", 2, 2, 5, 1, 1),
+        ("O", ".", "HOH", "B", "?", ".", 1, 9, 1, 1),
+        ("ZN", ".", "ZN", "C", "?", ".", 1, 12, 1, 1),
+    )
+    assert s.entities.kind[s.chains.entity].tolist() == ["protein", "water", "ion"]
+
+
 def test_file_without_atoms_and_unknown_block():
     with pytest.raises(cc.StructureError, match="no atoms"):
         cc.read(io.StringIO("data_X\n_a.b 1\n"))

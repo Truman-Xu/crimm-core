@@ -105,6 +105,24 @@ class ComponentLibrary:
             join(self.bonds, extra.bonds),
         )
 
+    @classmethod
+    def gather(cls, names, *libraries: Self | None) -> Self:
+        """The definitions of the named components, each from the first library that has it.
+
+        This is the one place that sets precedence: definitions given by the caller, then
+        the CCD, then those in the file, which may be names without atoms.
+        """
+        names = np.unique(names)
+        picked = cls.empty()
+        for library in filter(None, libraries):
+            rows = library.find(names)
+            picked = picked | library.take(rows[rows >= 0])
+        return picked
+
+    @classmethod
+    def empty(cls) -> Self:
+        return cls.ccd().take([])
+
     # ------------------------------------------------------------------ construction
 
     @classmethod
