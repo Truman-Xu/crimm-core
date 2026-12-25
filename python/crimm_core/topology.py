@@ -24,6 +24,7 @@ MAX_BACKBONE_BOND = 2.5  # Angstrom; ideal C-N is 1.33 and O3'-P 1.61
 MAX_DISULFIDE_BOND = 2.5  # Angstrom; ideal 2.05
 MAX_HYDROGEN_BOND = 1.4  # Angstrom, covalent; ideal 0.9 to 1.35
 HYDROGENS = ("H", "D")
+MAX_HEAVY_NEIGHBORS = {"C": 4, "N": 4, "O": 2}
 PHOSPHATE = ("P", "OP1", "OP2", "OP3")
 
 
@@ -134,7 +135,7 @@ def build_topology(structure: Structure, components: ComponentLibrary | None = N
     bonds = Bonds.concatenate(parts)
     low, high = np.minimum(bonds.a, bonds.b), np.maximum(bonds.a, bonds.b)
     _, first = dense(low, high)
-    bonds = bonds.replace(a=low, b=high)[np.sort(first)]
+    bonds = _without_impossible_links(s, bonds.replace(a=low, b=high)[np.sort(first)], issues)
     if len(slots.undefined):
         names = ", ".join(np.unique(s.residues.name[slots.undefined]).tolist()[:10])
         issues.append(
@@ -289,6 +290,30 @@ def _linked(s: Structure, issues) -> tuple[np.ndarray, Bonds]:
     covalent = covalent[covalent.in_place]
     kind = np.where(covalent.kind == "disulf", "disulfide", "link")
     return np.stack([metal.a, metal.b], axis=1), _single_bonds(covalent.a, covalent.b, kind)
+
+
+def _without_impossible_links(s: Structure, bonds: Bonds, issues) -> Bonds:
+    """Leave out stated links that give an atom more neighbours than its element allows.
+
+    Overlapping molecules, and states of a reaction modelled on top of each other, get
+    struct_conn records in the archive although they are not bonded (1O1E, 6IG1).
+    """
+    heavy = ~np.isin(s.atoms.element, HYDROGENS)
+    counted = heavy[bonds.a] & heavy[bonds.b]
+    degree = np.bincount(np.r_[bonds.a[counted], bonds.b[counted]], minlength=len(s))
+    crowded = np.zeros(len(s), bool)
+    for element, most in MAX_HEAVY_NEIGHBORS.items():
+        crowded |= (s.atoms.element == element) & (degree > most)
+    impossible = (bonds.kind == "link") & (crowded[bonds.a] | crowded[bonds.b])
+    if impossible.any():
+        issues.append(
+            Issue(
+                "link-impossible",
+                "stated covalent links left out because an atom would have too many bonds",
+                int(impossible.sum()),
+            )
+        )
+    return bonds[~impossible]
 
 
 def _backbone(s: Structure, links: Bonds) -> tuple[Bonds, Breaks]:

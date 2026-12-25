@@ -330,6 +330,36 @@ def test_unstated_disulfide_is_found():
     assert "disulfide-inferred" in [i.code for i in t.issues]
 
 
+def test_links_that_break_valence_lose_to_the_chemistry():
+    """A carbonyl oxygen stated to be bonded to two more atoms keeps only its carbon."""
+    links = "loop_\n" + "\n".join(
+        f"_struct_conn.{c}"
+        for c in (
+            "conn_type_id",
+            "ptnr1_label_asym_id",
+            "ptnr1_label_comp_id",
+            "ptnr1_label_atom_id",
+            "ptnr1_auth_seq_id",
+            "ptnr2_label_asym_id",
+            "ptnr2_label_comp_id",
+            "ptnr2_label_atom_id",
+            "ptnr2_auth_seq_id",
+        )
+    )
+    rows = "".join(f"\ncovale A GLY O 1 B MOH C {n}" for n in (1, 2))
+    s = make(
+        ("C", ".", "GLY", "A", 1, 1, 1, 0, 1, 1),
+        ("O", ".", "GLY", "A", 1, 1, 1, 1, 1, 1),
+        ("C", ".", "MOH", "B", 2, ".", 1, 2, 1, 1),
+        ("C", ".", "MOH", "B", 2, ".", 2, 2, 1, 1),
+        extra=links + rows + "\n",
+    )
+    assert len(s.links) == 2
+    t = s.topology()
+    assert t.bonds.kind.tolist() == ["component"]
+    assert {i.code: i.count for i in t.issues} == {"link-impossible": 2}
+
+
 def test_custom_component_definition():
     block = b"""data_X
 _chem_comp.id ZZZ
