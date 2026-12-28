@@ -14,8 +14,8 @@ evidence.
 | *Checkpoint: the owner reviews* | passed |
 | 3. Loop builders, on hidden known loops and on real gaps | done |
 | 4. Both routes into CHARMM | done |
-| *Checkpoint: the owner reviews* | **now** |
-| 5. Procedures: scripts first, then names for the steps that recur | |
+| *Checkpoint: the owner reviews* | passed |
+| 5. Procedures: scripts first, then names for the steps that recur | in progress |
 | 6. Readability test: can a structural biologist find the planted mistake? | |
 | *Checkpoint* | |
 | 7. The unseen entries, the survey and design documents, the final proposal | |
@@ -243,3 +243,29 @@ have a halogen with a lone pair, which crimm-core does not support yet.
   if there is none. For a gap of one or two residues there may be no room for two caps.
 - Checking is a step of its own, before and after minimization, and part of every procedure.
 - The minimizer holds chirality and peptide planes until clashes are gone, as in step 3.
+
+## Step 5. Procedures (pilot)
+
+`workflows.py` starts from the first model, first available assembly and highest-occupancy
+conformers, as in step 4. Run from the repository root, with new output directories:
+
+```sh
+python study/workflows.py MIRROR 5g22 md-input md --cgenff PROGRAM
+python study/workflows.py MIRROR 5g22 redock docking --ligand-chain E
+python study/workflows.py MIRROR 5g22 training dataset
+```
+
+- **MD:** cap breaks and ends, assign CHARMM36 and CGenFF as in step 4, relax while holding
+  heavy atoms and refuse export on a stereochemistry change or failure to converge. Check
+  `report.json` for omitted residues and ligand penalties. This produces dry inputs, not a box.
+  CHARMM read back 6,927 atoms and returned a finite energy for 5G22.
+- **Docking:** separate YN4 from the receptor before preparation. Only the protein is prepared
+  at pH 7.4; the pose stays observed. The two CIFs are not docking-engine inputs. The example
+  excludes Mg and other nonprotein partners; this choice needs review before docking.
+- **ML:** store all 3,410 deposited heavy-atom positions selected for this assembly, atom and
+  residue identities and inferred edges as NumPy arrays. Do not repair missing atoms or minimize
+  training targets.
+
+The common part ends earlier than preparation: choosing coordinates is shared, but the decision
+about which molecules belong must precede building atoms. Keep that decision visible. These are
+study scripts, not settled API names. Loop insertion and solvation are not part of this pilot.
