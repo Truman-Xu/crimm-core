@@ -177,6 +177,47 @@ that program's limits and conventions.
   `tools/build_charmm36.py` refresh them.
 - **No CHARMM names** in layers 1 to 4.
 
+## Decided, not built yet
+
+### A minimizer of our own, in Rust
+
+Preparation needs a minimizer to close loops and relax what was built, and it has to work after a
+plain `pip install`. OpenMM stays an optional extra: it is large, and its GPU builds follow the
+driver of the machine.
+
+- **Rust, without a new crate.** The terms are loops over atoms and pairs, which NumPy does only
+  with large temporary arrays, and the neighbour grid is there already.
+- **Small**: the CHARMM and Amber functional forms with a cutoff, positional restraints, fixed
+  atoms, L-BFGS. No PME, constraints or dynamics; those belong to a simulation program.
+- **Checked against OpenMM** term by term, energies and forces, on the systems of the tests, and
+  then on the loops of the study, for which the OpenMM results exist.
+- The same call takes `engine="openmm"` for large systems.
+
+### Build time
+
+The core package compiles in **under 30 s on one core of a CPU from 2020**, everything included.
+Now: 17.5 s on one core of a Ryzen 9 5950X, of which almost all is dependencies. What needs more
+goes into an optional package, not into the core. PyPI gets compiled wheels, so users do not
+compile; the limit keeps installation from source and development quick.
+
+### Parameters for small molecules
+
+The source of ligand parameters is an argument of its own: CGenFF, OpenFF, GAFF and others give the
+same tables for a residue, so that they can be compared on one system.
+
+- **Matched pairs are the defaults**: Amber proteins with OpenFF, CHARMM36 with CGenFF.
+- **Other pairs are allowed when asked for**, such as CHARMM36 with OpenFF, for benchmarks. The
+  report names the pair and says that it was not parametrized together.
+- **1-4 interactions keep the rule of their own source.** Amber and OpenFF scale them (0.5 for
+  Lennard-Jones, 1/1.2 for charges); CHARMM does not scale charges and has separate Lennard-Jones
+  values. A ligand that is not bound covalently has all its 1-4 pairs inside, so both rules can
+  hold in one system. `System` needs a charge factor for each 1-4 pair.
+- **The other program must be able to express it.** OpenMM can, pair by pair. CHARMM has one factor
+  for the whole system (`E14FAC`), so exporting a mixed system to CHARMM is refused, with the
+  reason.
+- **Between molecules** both families combine Lennard-Jones parameters in the same way
+  (Lorentz-Berthelot), so a mixed system is well defined, if not validated.
+
 ## Moving crimm over
 
 crimm-core is a separate repository because it needs Python 3.11 and a compiled part, and

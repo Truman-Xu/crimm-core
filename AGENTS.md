@@ -41,6 +41,9 @@ Agents develop this package on their own: design, code, tests, refactoring, and 
 - **Never silent.** Raise an error that names a remedy, or record an `Issue`. No bare `except`,
   no fallback that the caller cannot see.
 - **Choices are arguments with a stated default**, and end up in the report.
+- **The core installs quickly and conflicts with nothing.** `pip install crimm-core` gives working
+  essentials with NumPy alone. The Rust part compiles in under 30 s on one core of a CPU from
+  2020, dependencies included; measure before adding a crate. Anything heavier is optional.
 - **Optional packages are imported inside the function** that needs them, and live in an extra.
 - **Reproducible**: seeds are explicit, bundled data has the script that built it, and a result
   that used the network records what it got.

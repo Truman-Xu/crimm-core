@@ -26,6 +26,11 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --no-default-features -- -D warnings
       - run: cargo test --no-default-features
+      # The limit is 30 s on one core of a CPU from 2020; runners are slower and vary.
+      - name: The core compiles quickly
+        run: |
+          cargo fetch
+          time timeout 60 taskset -c 0 cargo build --release -j1 --target-dir "$RUNNER_TEMP/timed"
 
   test:
     runs-on: ubuntu-latest
