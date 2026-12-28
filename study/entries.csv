@@ -1,0 +1,301 @@
+id,split,atoms,gaps,longest_gap,features
+1b41,work,9654,4,6,gap 5-8; glycan; assembly has copies; alternate locations; disulfide
+1b72,work,2010,1,20,gap 13-20; dna
+1dg9,work,1271,0,0,no gap
+1dnx,work,491,0,0,metal site; unusual polymer
+1e2b,work,800,0,0,no gap; nmr
+1ea6,work,2403,2,23,gap 21-40; ligand; metal site
+1edb,work,2671,0,0,no gap
+1exx,work,2197,0,0,no gap; glycan; ligand; alternate locations
+1hm0,work,10236,3,6,gap 5-8; metal site; assembly has copies
+1huf,work,1030,0,0,no gap
+1i8q,work,6794,0,0,no gap; glycan
+1j56,work,959,0,0,no gap; nmr
+1jsv,work,2702,1,10,gap 9-12; ligand
+1ks2,work,3850,0,0,no gap; modified residue
+1kyf,work,2342,0,0,no gap
+1lw7,work,11820,4,11,gap 9-12; modified residue; ligand; assembly has copies
+1mvx,work,2196,0,0,no gap; metal site
+1n8s,work,4131,0,0,no gap; disulfide
+1nul,work,4702,6,12,gap 9-12; metal site; assembly has copies; alternate locations
+1o4g,work,1022,0,0,no gap; modified residue; ligand; alternate locations
+1q0h,work,6700,0,0,no gap; modified residue; ligand; assembly has copies; alternate locations
+1rrx,work,1881,0,0,no gap; modified residue
+1smc,work,3260,1,3,gap 1-4; ligand; alternate locations
+1vhy,work,2045,1,4,gap 1-4; modified residue; alternate locations
+1vzx,work,2774,0,0,no gap; glycan; ligand; metal site
+1wjm,work,938,0,0,no gap; nmr
+222d,work,494,0,0,unusual polymer
+2a4c,work,1579,0,0,no gap
+2a6n,work,9798,0,0,no gap; metal site; assembly has copies
+2cn8,work,4440,10,15,gap 13-20; ligand; metal site; assembly has copies
+2cto,work,728,0,0,no gap; nmr
+2day,work,983,0,0,no gap; nmr
+2doo,work,3719,0,0,no gap; ligand; metal site; alternate locations
+2e64,work,4230,1,9,gap 9-12; alternate locations
+2eee,work,1151,0,0,no gap; nmr
+2et0,work,822,0,0,dna; ligand; metal site; assembly has copies; alternate locations
+2fit,work,2320,2,16,gap 13-20; glycan; modified residue; assembly has copies
+2fyn,work,13896,0,0,no gap; covalent ligand; ligand; metal site; disulfide
+2gdz,work,4738,0,0,no gap; ligand; assembly has copies; alternate locations
+2gqn,work,14088,0,0,no gap; ligand; assembly has copies
+2gyp,work,554,0,0,no gap; modified residue; assembly has copies
+2h51,work,4512,2,3,gap 1-4; assembly has copies; alternate locations
+2hrg,work,4416,0,0,no gap; glycan; ligand; metal site; alternate locations; disulfide
+2jwy,work,1304,0,0,no gap; nmr
+2kqd,work,445,0,0,no gap; glycan; ligand; metal site; nmr
+2m78,work,141,0,0,no gap; disulfide; nmr
+2mdq,work,114,0,0,no gap; disulfide; nmr
+2oiy,work,1170,0,0,rna; metal site
+2os6,work,720,0,0,no gap; nmr
+2r7d,work,4099,0,0,no gap; modified residue; metal site
+2wfe,work,1944,1,4,gap 1-4
+2x57,work,5134,0,0,no gap; modified residue; assembly has copies; alternate locations; disulfide
+2zbo,work,803,0,0,no gap; covalent ligand; ligand; metal site
+3bdj,work,21626,6,28,gap 21-40; ligand; metal site
+3bpo,work,4574,9,9,gap 9-12; glycan; disulfide
+3bz9,work,6011,4,33,gap 21-40; ligand; metal site; alternate locations
+3cqs,work,1323,0,0,rna; alternate locations; unusual polymer
+3dk3,work,2348,1,4,gap 1-4; ligand; alternate locations
+3e5x,work,3785,0,0,no gap; ligand; alternate locations
+3f0w,work,1195,1,2,gap 1-4
+3f6u,work,2818,0,0,no gap; covalent ligand; ligand; metal site; disulfide
+3h9f,work,8524,8,10,gap 9-12; modified residue; ligand; metal site; assembly has copies; alternate locations
+3haq,work,1944,0,0,no gap; covalent ligand; ligand; alternate locations
+3hnd,work,11565,2,4,gap 1-4; ligand; metal site; alternate locations
+3ljp,work,4390,0,0,no gap; covalent ligand; ligand
+3n0k,work,1431,0,0,no gap
+3ncl,work,2283,0,0,no gap; covalent ligand; ligand; alternate locations; disulfide
+3nwn,work,7566,9,16,gap 13-20; ligand; metal site; assembly has copies; alternate locations
+3plw,work,986,0,0,no gap; metal site; alternate locations
+3t9c,work,3099,0,0,no gap; ligand; metal site; alternate locations
+3w99,work,11912,0,0,no gap; dna; metal site
+3wkb,work,8834,0,0,no gap; ligand; metal site; assembly has copies
+3wwn,work,5322,2,6,gap 5-8; metal site; assembly has copies; alternate locations
+3zmi,work,1472,1,5,gap 5-8; glycan; covalent ligand; ligand; alternate locations
+4b9j,work,977,3,7,gap 5-8
+4bj3,work,3170,1,10,gap 9-12; modified residue; metal site
+4ccy,work,2507,0,0,no gap; modified residue; metal site
+4ckk,work,8042,4,3,gap 1-4; alternate locations
+4d94,work,10427,4,26,gap 21-40; glycan; alternate locations; disulfide
+4db4,work,2980,0,0,no gap; unusual polymer
+4dbq,work,7542,4,14,gap 13-20; ligand; metal site; alternate locations
+4fs1,work,3370,1,6,gap 5-8; dna; ligand; metal site
+4gg8,work,3079,5,9,gap 9-12; glycan; disulfide
+4gr8,work,1435,0,0,no gap; ligand; metal site; alternate locations
+4hpd,work,1694,0,0,no gap; ligand; metal site; alternate locations; disulfide
+4ik5,work,3433,1,15,gap 13-20; modified residue; metal site; alternate locations
+4jyy,work,3616,0,0,no gap; metal site; assembly has copies
+4l5o,work,3741,0,0,no gap; ligand; metal site; alternate locations
+4lxa,work,3172,1,12,gap 9-12; ligand; disulfide
+4m2t,work,9267,1,54,gap over 40; ligand
+4msr,work,549,0,0,rna; metal site; alternate locations
+4mvu,work,7391,0,0,no gap; ligand
+4o8a,work,3817,2,58,gap over 40; ligand; alternate locations
+4oyv,work,3479,0,0,no gap; ligand; alternate locations
+4ozn,work,2512,3,15,gap 13-20; ligand
+4rdp,work,1965,4,19,gap 13-20
+4rks,work,2582,0,0,no gap; ligand; alternate locations
+4uwf,work,4560,2,20,gap 13-20; ligand
+4wa1,work,13318,3,5,gap 5-8; glycan; disulfide
+4x97,work,3191,0,0,no gap; glycan; covalent ligand; ligand; alternate locations; disulfide
+4zas,work,5983,2,7,gap 5-8; modified residue; ligand
+5a50,work,2775,0,0,no gap; ligand; metal site
+5bo4,work,2538,2,14,gap 13-20; modified residue
+5bpd,work,9534,2,3,gap 1-4; dna
+5cnp,work,17812,2,4,gap 1-4; modified residue; metal site; assembly has copies; alternate locations
+5dcq,work,3201,1,7,gap 5-8; alternate locations
+5g22,work,3410,0,0,no gap; ligand; metal site; alternate locations
+5hvb,work,1624,0,0,no gap; ligand
+5isg,work,11607,0,0,no gap; ligand; alternate locations
+5j6y,work,1753,0,0,no gap; glycan; metal site; alternate locations
+5kq4,work,6488,2,4,gap 1-4; ligand
+5ktw,work,1210,0,0,no gap; ligand; alternate locations
+5kvy,work,3314,2,2,gap 1-4; gap in nucleic acid; dna
+5kzf,work,21882,20,20,gap 13-20
+5lng,work,1224,1,5,gap 5-8; alternate locations; disulfide
+5lvl,work,2629,0,0,no gap; modified residue; ligand; alternate locations
+5nz6,work,886,0,0,rna
+5pfe,work,1138,0,0,no gap; alternate locations
+5r5g,work,2390,1,11,gap 9-12; ligand; alternate locations
+5rku,work,1215,0,0,no gap; ligand; alternate locations
+5rzv,work,2526,0,0,no gap; ligand; alternate locations
+5slu,work,4124,4,28,gap 21-40; ligand; metal site; alternate locations
+5txp,work,8940,1,13,gap 13-20; dna; glycan; ligand; metal site
+5u3f,work,5640,2,8,gap 5-8; ligand; alternate locations; disulfide
+5uxf,work,3002,1,10,gap 9-12; ligand
+5v6z,work,3175,6,28,gap 21-40; ligand; disulfide
+5x2y,work,12462,2,10,gap 9-12; modified residue
+5x7f,work,3110,2,7,gap 5-8; ligand; assembly has copies
+5xkn,work,4412,2,10,gap 9-12; disulfide
+5y94,work,1148,0,0,no gap; ligand; metal site; alternate locations
+5zej,work,990,0,0,rna; ligand
+5zsx,work,10176,0,0,no gap; ligand; metal site; assembly has copies
+6ai1,work,2672,0,0,no gap
+6da7,work,15676,4,23,gap 21-40; metal site; assembly has copies; alternate locations
+6dqc,work,2670,2,4,gap 1-4; ligand; metal site; alternate locations
+6emu,work,1405,2,3,gap 1-4; ligand; alternate locations
+6fc9,work,579,0,0,dna; ligand; nmr
+6g4e,work,7270,0,0,no gap; covalent ligand; ligand; alternate locations
+6hb7,work,7076,3,8,gap 5-8; ligand; alternate locations
+6hch,work,4676,0,0,no gap; ligand; metal site; alternate locations; disulfide
+6iff,work,3579,1,3,gap 1-4; ligand; metal site; alternate locations
+6j21,work,3138,1,6,gap 5-8; ligand; disulfide
+6jpf,work,9588,12,31,gap 21-40; cryo-em
+6k3a,work,5671,12,8,gap 5-8
+6kk2,work,1516,0,0,no gap; ligand
+6l8a,work,6925,7,13,gap 13-20
+6n17,work,4003,2,5,gap 5-8; ligand; alternate locations
+6n37,work,2580,0,0,no gap; cryo-em
+6n5d,work,5452,0,0,no gap; disulfide
+6n7t,work,12890,20,9,gap 9-12; dna; ligand; metal site; cryo-em
+6o5n,work,17476,6,24,gap 21-40; ligand; metal site
+6phk,work,261,0,0,no gap; alternate locations
+6pn3,work,7404,2,9,gap 9-12; ligand; metal site; alternate locations
+6pxj,work,2496,1,12,gap 9-12; alternate locations; disulfide
+6u8a,work,20032,16,32,gap 21-40; ligand; cryo-em
+6ua3,work,1573,0,0,no gap; modified residue; alternate locations
+6vya,work,12792,8,21,gap 21-40; ligand
+6wg6,work,3394,0,0,no gap; dna
+6wkh,work,2175,2,28,gap 21-40; ligand
+6xb3,work,4252,1,3,gap 1-4; ligand
+6y95,work,1166,0,0,no gap; nmr
+6yry,work,6050,6,7,gap 5-8; metal site; assembly has copies; alternate locations
+6ys9,work,3120,2,4,gap 1-4; metal site; alternate locations
+6ysq,work,13141,2,25,gap 21-40; glycan; disulfide
+6zrl,work,431,0,0,rna; metal site
+6zx0,work,4730,0,0,no gap; modified residue; ligand; assembly has copies; alternate locations
+7aba,work,3687,1,9,gap 9-12; ligand; metal site; alternate locations
+7bgp,work,5258,0,0,no gap; covalent ligand; ligand; metal site; alternate locations
+7btr,work,16737,8,15,gap 13-20; cryo-em
+7bwr,work,14450,15,60,gap over 40; ligand; metal site; cryo-em
+7c27,work,3179,0,0,no gap; modified residue; alternate locations
+7c72,work,5089,1,15,gap 13-20; ligand
+7d35,work,1614,0,0,no gap; assembly has copies
+7d7q,work,4611,0,0,no gap; covalent ligand; ligand
+7eni,work,11420,2,5,gap 5-8; gap in nucleic acid; rna; alternate locations
+7f9z,work,9982,4,125,gap over 40; disulfide; unusual polymer; cryo-em
+7fm1,work,4606,1,4,gap 1-4; ligand; alternate locations
+7jzj,work,3698,8,13,gap 13-20; disulfide
+7k2h,work,2379,0,0,no gap
+7ki9,work,1561,1,4,gap 1-4; ligand; alternate locations
+7l4x,work,2262,0,0,no gap; dna; alternate locations
+7m8b,work,4314,1,5,gap 5-8; dna; ligand; metal site; alternate locations; unusual polymer
+7n7b,work,5104,0,0,no gap; ligand
+7na4,work,863,0,0,no gap; ligand; alternate locations
+7oh0,work,6830,1,6,gap 5-8; disulfide; cryo-em
+7p5s,work,200,0,0,no gap; nmr
+7qs1,work,1531,0,0,no gap; alternate locations
+7qsb,work,1259,3,10,gap 9-12
+7qut,work,4253,4,2,gap 1-4; ligand; alternate locations
+7rwq,work,1164,0,0,no gap; ligand; metal site; alternate locations
+7tt4,work,10526,6,13,gap 13-20; disulfide; cryo-em
+7tzu,work,1688,0,0,gap in nucleic acid; rna; ligand; metal site
+7u6y,work,13770,5,58,gap over 40; ligand; cryo-em
+7uy8,work,9552,9,18,gap 13-20; metal site; cryo-em
+7xjg,work,13167,2,172,gap over 40; gap in nucleic acid; dna; rna; metal site; cryo-em
+7xyb,work,22525,9,109,gap over 40; gap in nucleic acid; dna; rna; metal site; disulfide; cryo-em
+7z4h,work,13900,5,10,gap 9-12; gap in nucleic acid; dna; rna; cryo-em
+8b27,work,4651,2,34,gap 21-40
+8dg7,work,15609,16,221,gap over 40; rna; covalent ligand; ligand; metal site; cryo-em
+8dqj,work,4432,4,9,gap 9-12; ligand; metal site; alternate locations
+1biz,unseen,2428,2,12,gap 9-12
+1boo,unseen,2245,1,38,gap 21-40; ligand
+1bt2,unseen,2754,1,5,gap 5-8; metal site; disulfide
+1d7k,unseen,6824,2,9,gap 9-12; modified residue
+1dk1,unseen,1980,0,0,no gap; rna; modified residue; metal site; alternate locations
+1dv0,unseen,363,0,0,no gap; nmr
+1el9,unseen,3360,0,0,no gap; modified residue; covalent ligand; ligand; alternate locations
+1ew8,unseen,7169,0,0,no gap; ligand; metal site; alternate locations; disulfide
+1fhb,unseen,891,0,0,no gap; modified residue; covalent ligand; ligand; metal site; nmr
+1fm7,unseen,1735,0,0,no gap; ligand
+1grg,unseen,8166,0,0,no gap; modified residue; ligand; assembly has copies; disulfide
+1hl6,unseen,2154,3,24,gap 21-40
+1kf9,unseen,4332,6,27,gap 21-40; disulfide
+1mh9,unseen,3926,0,0,no gap; metal site; assembly has copies
+1mz5,unseen,5203,2,6,gap 5-8; glycan; disulfide
+1nr8,unseen,494,0,0,dna; metal site; unusual polymer
+1qja,unseen,3948,3,10,gap 9-12; modified residue
+1rfp,unseen,1099,0,0,no gap; disulfide
+1rnr,unseen,5727,0,0,no gap; modified residue; metal site
+1s1m,unseen,17886,4,10,gap 9-12; metal site; assembly has copies; alternate locations
+1w1q,unseen,4096,3,7,gap 5-8; glycan; covalent ligand; ligand
+1wcb,unseen,3618,1,2,gap 1-4; ligand; disulfide
+1ysh,unseen,5576,0,0,rna; disulfide; cryo-em
+2dv0,unseen,2812,0,0,no gap; ligand; alternate locations
+2dxr,unseen,3039,1,4,gap 1-4; glycan; metal site; disulfide
+2edl,unseen,817,0,0,no gap; nmr
+2egy,unseen,6166,0,0,no gap; covalent ligand; ligand
+2fni,unseen,5972,0,0,no gap; covalent ligand; ligand
+2h9v,unseen,6240,2,10,gap 9-12; ligand; assembly has copies
+2j4t,unseen,995,0,0,no gap; disulfide
+2jn5,unseen,93,0,0,no gap; nmr
+2jot,unseen,429,0,0,no gap; disulfide; nmr
+2kdh,unseen,618,0,0,no gap; ligand; nmr
+2m1w,unseen,1366,0,0,no gap; nmr
+2nwv,unseen,1996,0,0,no gap; modified residue; assembly has copies; alternate locations
+2ot1,unseen,12647,4,14,gap 13-20; ligand; alternate locations
+2puf,unseen,6082,0,0,no gap; dna; ligand; assembly has copies
+2qvx,unseen,7522,2,2,gap 1-4; ligand; assembly has copies
+2vpj,unseen,2324,0,0,no gap; alternate locations
+2x8e,unseen,2148,1,3,gap 1-4; ligand
+3cqn,unseen,1390,1,8,gap 5-8; alternate locations; disulfide
+3dbh,unseen,8134,3,2,gap 1-4; metal site
+3exn,unseen,1367,0,0,no gap; modified residue; ligand; alternate locations
+3fdj,unseen,2457,0,0,no gap; modified residue; metal site; alternate locations
+3gs9,unseen,9084,9,5,gap 5-8; modified residue; assembly has copies; alternate locations
+3h0c,unseen,12460,0,0,no gap; glycan; ligand; disulfide
+3iih,unseen,1154,1,53,gap over 40
+3j5s,unseen,15196,0,0,gap in nucleic acid; rna; cryo-em
+3k38,unseen,12499,0,0,no gap; glycan; metal site; alternate locations; disulfide
+3k5n,unseen,12722,7,11,gap 9-12; dna
+3kjx,unseen,5165,0,0,no gap; modified residue
+3kvq,unseen,1330,2,4,gap 1-4; assembly has copies; disulfide
+3mko,unseen,2919,3,7,gap 5-8; metal site; assembly has copies; alternate locations; disulfide
+3qvk,unseen,11622,0,0,no gap; ligand; assembly has copies; alternate locations
+3ucz,unseen,2804,0,0,no gap; rna; metal site; alternate locations
+3uq2,unseen,2966,0,0,no gap; dna; ligand; metal site; alternate locations; unusual polymer
+3v5n,unseen,10952,12,23,gap 21-40; modified residue
+3vq1,unseen,12017,2,3,gap 1-4; glycan; ligand; disulfide
+4e10,unseen,6556,0,0,no gap; dna; modified residue; ligand; assembly has copies
+4e5w,unseen,5155,5,5,gap 5-8; modified residue; ligand; alternate locations
+4e8d,unseen,10646,0,0,no gap
+4jrk,unseen,3468,0,0,no gap; assembly has copies; alternate locations
+4kar,unseen,7501,5,6,gap 5-8; ligand; alternate locations
+4oso,unseen,7694,2,10,gap 9-12; ligand; assembly has copies; alternate locations
+4qik,unseen,3646,1,8,gap 5-8; gap in nucleic acid; rna; modified residue; alternate locations
+4wn2,unseen,2855,0,0,no gap; glycan; ligand; metal site; alternate locations; disulfide
+4wnp,unseen,2325,0,0,no gap; modified residue; ligand; alternate locations
+4xba,unseen,3599,1,6,gap 5-8; ligand; metal site; alternate locations
+4xhd,unseen,2279,2,18,gap 13-20; ligand; alternate locations
+5bvz,unseen,4258,0,0,no gap; metal site
+5jvv,unseen,2645,0,0,no gap; alternate locations; disulfide
+5okm,unseen,3777,3,13,gap 13-20; ligand; alternate locations
+5qn2,unseen,1552,0,0,no gap; disulfide
+5tx5,unseen,4206,5,18,gap 13-20; ligand; alternate locations
+5v9l,unseen,1486,0,0,no gap; covalent ligand; ligand; metal site; alternate locations
+6c1o,unseen,2170,2,17,gap 13-20; ligand; alternate locations
+6dgq,unseen,2180,2,12,gap 9-12; ligand
+6do1,unseen,3912,8,101,gap over 40; glycan; modified residue; disulfide
+6exu,unseen,1002,0,0,no gap; modified residue; alternate locations
+6f3y,unseen,73,0,0,no gap; nmr
+6jjn,unseen,7842,0,0,no gap; glycan; disulfide
+6l3t,unseen,10134,6,19,gap 13-20; ligand; disulfide; cryo-em
+6m6f,unseen,993,0,0,no gap; disulfide; nmr
+6ppj,unseen,12004,44,26,gap 21-40; ligand; cryo-em
+6pxl,unseen,18432,26,98,gap over 40; modified residue; ligand; metal site
+6s81,unseen,6580,1,11,gap 9-12; metal site; alternate locations
+6s8z,unseen,1512,1,1,gap 1-4
+6vut,unseen,19254,6,4,gap 1-4; ligand; metal site; assembly has copies
+6ymr,unseen,2719,0,0,no gap; ligand; metal site; alternate locations
+7f2f,unseen,2137,2,25,gap 21-40; dna; alternate locations
+7faq,unseen,2415,2,20,gap 13-20; ligand; metal site
+7k41,unseen,4983,1,2,gap 1-4; ligand; alternate locations
+7kul,unseen,822,0,0,ligand; metal site; unusual polymer
+7nzj,unseen,3623,0,0,no gap
+7pm7,unseen,10149,7,33,gap 21-40; modified residue; ligand; metal site; cryo-em
+7sjn,unseen,9579,3,13,gap 13-20; disulfide; cryo-em
+7tjt,unseen,23129,3,12,gap 9-12; ligand; metal site; cryo-em
+7zpi,unseen,6832,5,203,gap over 40; gap in nucleic acid; rna; cryo-em
+8ajo,unseen,10269,2,13,gap 13-20; cryo-em
+8dco,unseen,3296,0,0,no gap; ligand; alternate locations
