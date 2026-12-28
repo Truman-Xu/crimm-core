@@ -174,8 +174,9 @@ that program's limits and conventions.
 - **Not gemmi.** gemmi is excellent and is the reference in our tests. Its data model is a
   tree of objects, so using it would mean converting every atom, and its chemistry comes from
   a separate monomer library.
-- **The CCD is bundled** (21 MB with ideal coordinates, every component), and so are the CHARMM36 files (1 MB), so
-  results need no network and do not change between runs. `tools/build_ccd.py` and
+- **The CCD is bundled** (21 MB, every component), and so are the CHARMM36 files (1 MB), so results
+  need no network and do not change between runs. It includes ideal coordinates: missing heavy atoms
+  are placed with them, and those of hydrogens decide which name goes to which side. `tools/build_ccd.py` and
   `tools/build_charmm36.py` refresh them.
 - **No CHARMM names** in layers 1 to 4.
 
@@ -189,8 +190,19 @@ driver of the machine.
 
 - **Rust, without a new crate.** The terms are loops over atoms and pairs, which NumPy does only
   with large temporary arrays, and the neighbour grid is there already.
-- **Small**: the CHARMM and Amber functional forms with a cutoff, positional restraints, fixed
-  atoms, L-BFGS. No PME, constraints or dynamics; those belong to a simulation program.
+- **Small**: the CHARMM and Amber functional forms with a cutoff, and L-BFGS. No PME or dynamics;
+  those belong to a simulation program.
+- **Holding parts of the system is part of the design, not an addition.** Most preparation steps
+  relax one part while the rest stays. Every call takes selections (masks) for:
+  - *fixed* atoms, which do not move at all. They leave the variables, and terms among fixed atoms
+    only are never computed, so relaxing a loop in a large protein costs what the loop costs;
+  - *restrained* atoms, pulled to a reference position by a harmonic force, with a force constant
+    for each atom;
+  - *restrained geometry*: distances, angles and dihedrals. Trans peptides and L residues are held
+    this way while a loop closes (step 3 of the study).
+  Rigid bonds (as with SHAKE) are a different thing and are not needed to minimize.
+  The restraint energy is reported apart from the force field's, and the result says how far held
+  atoms moved.
 - **Checked against OpenMM** term by term, energies and forces, on the systems of the tests, and
   then on the loops of the study, for which the OpenMM results exist.
 - The same call takes `engine="openmm"` for large systems.
@@ -214,9 +226,12 @@ same tables for a residue, so that they can be compared on one system.
   Lennard-Jones, 1/1.2 for charges); CHARMM does not scale charges and has separate Lennard-Jones
   values. A ligand that is not bound covalently has all its 1-4 pairs inside, so both rules can
   hold in one system. `System` needs a charge factor for each 1-4 pair.
-- **The other program must be able to express it.** OpenMM can, pair by pair. CHARMM has one factor
-  for the whole system (`E14FAC`), so exporting a mixed system to CHARMM is refused, with the
-  reason.
+- **The other program must be able to express it.** OpenMM can, pair by pair. In CHARMM, `E14FAC`
+  is one factor for the whole system, but the BLaDE and OpenMM engines of recent versions take one
+  for each atom (`scalar e14f set`; a pair gets the geometric mean; `doc/blade.info`,
+  `doc/openmm.info`). BLaDE stores it by atom type, so ligand types must not be shared with the
+  protein. CHARMM's other energy routines ignore it without an error, so the export of a mixed
+  system writes the command and says which engines are valid. To be tested against OpenMM.
 - **Between molecules** both families combine Lennard-Jones parameters in the same way
   (Lorentz-Berthelot), so a mixed system is well defined, if not validated.
 
