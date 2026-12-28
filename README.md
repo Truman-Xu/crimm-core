@@ -47,7 +47,8 @@ topology, omm_system, positions = to_openmm(system)
 **Start with the notebook**: [examples/tour.ipynb](examples/tour.ipynb) goes through all of this
 with 3D views. It needs `pip install py3Dmol openmm jupyterlab`.
 
-The design and its known limits are in [docs/DESIGN.md](docs/DESIGN.md).
+The design and its known limits are in [docs/DESIGN.md](docs/DESIGN.md), and the rules for working on
+the package in [AGENTS.md](AGENTS.md).
 
 ## Not there yet
 
