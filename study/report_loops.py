@@ -13,7 +13,7 @@ from common import loops
 
 METHODS = ("deposited", "homology", "alphafold", "relatives", "backbone", "arc")
 BINS = ((1, 4), (5, 8), (9, 12), (13, 20), (21, 10_000))
-STAGES = ("built", "minimized", "guarded")
+STAGES = ("built", "minimized", "guarded", "own")  # own: crimm-core's minimizer
 
 
 def share(rows, stage: str, *criteria: str) -> str:
@@ -46,12 +46,13 @@ def main() -> None:
     rows = [
         r for r in rows if tuple(r["loop"][k] for k in ("id", "chain", "start", "kind")) in listed
     ]
+    stages = [s for s in STAGES if any(s in r for r in rows)]
     for kind in ("hidden", "gap"):
         mine = [r for r in rows if r["loop"]["kind"] == kind]
         by_method = {m: [r for r in mine if r["method"] == m] for m in METHODS}
         by_method = {m: found for m, found in by_method.items() if found}
         good = ("closed", "free", "plausible")
-        for stage in STAGES:
+        for stage in stages:
             lines = [
                 [method, f"{sum('built' in r for r in found)}/{len(found)}"]
                 + [share([r for r in found if stage in r], stage, c) for c in (*good,)]
@@ -67,7 +68,7 @@ def main() -> None:
             lines.append([method, quartiles(seams), f"{len(off)}/{len(seams)}"])
         table(f"{kind}: the longer C-N of the two ends", ["Method", "Angstrom", "over 2"], lines)
 
-        for stage in STAGES[1:]:
+        for stage in stages[1:]:
             lines = []
             for low, high in BINS:
                 line = [f"{low}-{high}" if high < 10_000 else f"over {low - 1}"]
@@ -78,7 +79,7 @@ def main() -> None:
             table(f"{kind}, {stage}: all three, by length", ["Residues", *by_method], lines)
 
         if kind == "hidden":
-            for stage in STAGES:
+            for stage in stages:
                 lines = []
                 for low, high in BINS[:-1]:
                     line = [f"{low}-{high}"]
@@ -90,7 +91,7 @@ def main() -> None:
                 table(f"backbone RMSD, {stage}: median (quartiles), n", ["Residues", *by_method],
                       lines)  # fmt: skip
 
-        for stage in STAGES[1:]:
+        for stage in stages[1:]:
             lines = []
             for method, found in by_method.items():
                 last = [r[stage] for r in found if stage in r]
@@ -135,7 +136,7 @@ def main() -> None:
             key = tuple(r["loop"][k] for k in ("id", "chain", "start"))
             gaps[key][r["method"]] = r
     order = ("homology", "alphafold", "backbone", "arc")
-    for stage in STAGES[1:]:
+    for stage in stages[1:]:
 
         def passes(gap, method, stage=stage):
             return all(gap.get(method, {}).get(stage, {}).get(c) for c in good)

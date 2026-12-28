@@ -157,6 +157,29 @@ without a loop that passes, against 47 with plain minimization. 18 of the rest a
 and a method) crimm crashed; skipping the cause gave a loop in 91. The confirmed causes are crimm
 issues 227 to 229; 230 is about overlapping ends that are not reported.
 
+### The same loops with crimm-core's own minimizer
+
+`score_loops.py --gpus 0`, on one CPU core for each loop, with the same loops, restraint and
+criteria. Loops that pass all three, out of 180 hidden loops and 224 real gaps:
+
+| Method | Hidden: OpenMM, guarded | own | Gaps: OpenMM, guarded | own |
+| --- | ---: | ---: | ---: | ---: |
+| deposited (control) | 171 | 173 | | |
+| homology | 140 | 147 | 93 | 96 |
+| alphafold | 146 | 147 | 165 | 156 |
+| relatives | 50 | 51 | 28 | 31 |
+| backbone | 120 | 121 | 95 | 92 |
+| arc | 137 | 147 | 190 | 203 |
+
+- Trying the methods in order leaves 13 real gaps without a loop that passes, against 16.
+- **D residues:** none in copied loops or arcs. `backbone` still has 27 loops with one (OpenMM: 37).
+  In all 27 the hand changed during minimization, and all are reported as `hand-changed`.
+- **AlphaFold in real gaps is worse.** 18 loops pass only with OpenMM: 9 keep a peptide that was
+  within 30 degrees of cis after copying, and 9 have a twisted peptide. The guard of the study makes
+  every peptide trans that is not cis in the template; the minimizer does not know the template.
+- **The place of a loop does not improve.** 112 of the 147 hidden arcs that pass are over 2 A off.
+- Time for a loop: median 9 s, a tenth over 27 s, at most 6 minutes.
+
 ### What to keep in mind
 
 - Hidden loops are ordered in the crystal, so they are easier than real gaps, for which there is no
