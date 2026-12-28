@@ -22,6 +22,7 @@ from .structure import Structure
 # Atoms that join residue i to i + 1: peptides, nucleic acids, peptide nucleic acids.
 BACKBONE_LINKS = (("C", "N"), ("O3'", "P"), ("C'", "N1'"))
 MAX_BACKBONE_BOND = 2.5  # Angstrom; ideal C-N is 1.33 and O3'-P 1.61
+SKIPPING_BOND = 1.8  # the same where the sequence has residues in between: a certain bond only
 DISULFIDE_BOND = (1.5, 2.5)  # Angstrom; ideal 2.05. Closer sulfurs belong to overlapping models
 MAX_HYDROGEN_BOND = 1.4  # Angstrom, covalent; ideal 0.9 to 1.35
 MAX_HEAVY_NEIGHBORS = {"C": 4, "N": 4, "O": 2}
@@ -144,7 +145,7 @@ def build_topology(structure: Structure, components: ComponentLibrary | None = N
     parts = [_component_bonds(slots), attached]
     unexpected = np.setdiff1d(slots.unexpected, attached.a)
     contacts, links = _linked(s, issues)
-    backbone, breaks = _backbone(s, links)
+    backbone, breaks = _backbone(s, links, issues)
     # Of bonds given twice the first stays, so a stated peptide bond counts as backbone.
     parts += [backbone, links, _unstated_disulfides(s, links, issues)]
     bonds = Bonds.concatenate(parts)
@@ -285,8 +286,12 @@ def _without_impossible_links(s: Structure, bonds: Bonds, issues) -> Bonds:
     return bonds[~impossible]
 
 
-def _backbone(s: Structure, links: Bonds) -> tuple[Bonds, Breaks]:
-    """Bonds between consecutive polymer residues, and the places where there are none."""
+def _backbone(s: Structure, links: Bonds, issues) -> tuple[Bonds, Breaks]:
+    """Bonds between consecutive polymer residues, and the places where there are none.
+
+    Residues that the sequence lists between two bonded ones are not missing in space: the
+    model has the chain without them (7QUT).
+    """
     r, xyz = s.residues, s.xyz[0]
     before = np.flatnonzero(
         (np.diff(r.chain) == 0) & (r.seq_id[:-1] > 0) & (r.seq_id[1:] > r.seq_id[:-1])
@@ -302,7 +307,16 @@ def _backbone(s: Structure, links: Bonds) -> tuple[Bonds, Breaks]:
         gap[both] = np.linalg.norm(xyz[a[both]] - xyz[b[both]], axis=1)
         closer = both & ~(distance <= gap)
         first[closer], second[closer], distance[closer] = a[closer], b[closer], gap[closer]
-    bonded = (skipped == 0) & (distance <= MAX_BACKBONE_BOND)
+    bonded = distance <= np.where(skipped == 0, MAX_BACKBONE_BOND, SKIPPING_BOND)
+    absent = int(skipped[bonded].sum())
+    if absent:
+        issues.append(
+            Issue(
+                "sequence-skipped",
+                "residues of the sequence for which the bonded chain has no room",
+                absent,
+            )
+        )
     # a stated link between the two residues joins them too, e.g. at a chromophore
     ends = s.atoms.residue[np.stack([links.a, links.b])]
     low, high = ends.min(axis=0), ends.max(axis=0)

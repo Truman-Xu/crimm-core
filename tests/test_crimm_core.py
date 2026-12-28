@@ -325,6 +325,17 @@ def test_chromophore_is_part_of_its_chain():
     assert first - 1 not in t.breaks.before and first not in t.breaks.before
 
 
+def test_residues_listed_between_bonded_ones_are_not_a_gap():
+    rows = []
+    for x, seq in ((0.0, 1), (3.8, 4), (12.0, 7)):  # 1 and 4 are bonded; 4 and 7 are not
+        for atom, dx in (("N", 0.0), ("CA", 1.45), ("C", 2.47)):
+            rows.append((atom, ".", "ALA", "A", 1, seq, seq, x + dx, 1.0, 1))
+    top = make(*rows).topology()
+    assert top.breaks.unobserved.tolist() == [2]
+    assert (top.bonds.kind == "backbone").sum() == 1
+    assert ("sequence-skipped", 2) in [(i.code, i.count) for i in top.issues]
+
+
 def test_breaks_split_segments():
     s = load("6xu4").conformer()
     t = s.topology()
