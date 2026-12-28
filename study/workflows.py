@@ -1,21 +1,31 @@
 """Step 5 pilot. Run one of three preparations on a work entry, not the unseen set."""
 
 import argparse
+import dataclasses
 from pathlib import Path
 
 import crimm_core as cc
 import numpy as np
 from common import entries
 from crimm_core.adaptors import charmm
+from fill_gaps import built_mask, candidates, fill
 from to_charmm import Record, load, typed
 
 
-def md(s, output, program):
-    """Dry CHARMM input, not a solvated simulation. Breaks are capped, not filled."""
+def md(s, output, program, loops=None):
+    """Dry CHARMM input, not a solvated simulation. Gaps are filled if there are loops for them;
+    the others are capped."""
     record = Record(output / "report.json", s.info.id, "md")
+    gaps = []
+    if loops:
+        s, gaps = fill(s, candidates(loops, s.info.id.lower()))
+        print(*gaps, *s.issues, sep="\n")
+        record.note(gaps=[dataclasses.asdict(g) | {"trust": g.trust} for g in gaps])
     system = typed(s, record, program)
-    heavy = system.structure.atoms.element != "H"
-    result = cc.minimize(system, hold=heavy, strength=5.0)
+    # observed heavy atoms stay near their place, built ones may move
+    built = built_mask(system.structure, gaps)
+    observed = (system.structure.atoms.element != "H") & ~built
+    result = cc.minimize(system, hold=observed, strength=5.0, built=built)
     record.note(
         gradient=result.gradient,
         converged=result.converged,
@@ -73,13 +83,14 @@ if __name__ == "__main__":
     parser.add_argument("task", choices=("md", "docking", "dataset"))
     parser.add_argument("--cgenff")
     parser.add_argument("--ligand-chain")
+    parser.add_argument("--loops", type=Path, help="output of build_loops.py, for md")
     args = parser.parse_args()
     structure = load(args.mirror, args.entry)
     args.output.mkdir(parents=True, exist_ok=False)
     if args.task == "md":
         if not args.cgenff:
             parser.error("md requires --cgenff PROGRAM")
-        md(structure, args.output, args.cgenff)
+        md(structure, args.output, args.cgenff, args.loops)
     elif args.task == "docking":
         if not args.ligand_chain:
             parser.error("docking requires --ligand-chain ID")
