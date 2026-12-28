@@ -8,8 +8,9 @@ Minimization goes downhill from any start, also from an impossible one: atoms bu
 each other are thrown apart, and what gives way may be the hand of a residue or a peptide plane.
 The energy then looks good and the structure is wrong. So this one goes in stages: if atoms
 overlap or bonds are open, first with atoms that can pass each other and stereochemistry held;
-then with the full energy and stereochemistry held; last with the full energy alone. At the end
-the stereochemistry is compared with that of the start, and a change is an `Issue`.
+then with the full energy and stereochemistry held; last with the full energy alone. A structure
+that loses its stereochemistry in the last stage was only held together by the guard: it is given
+back as it was before that stage, with an `Issue` that names the strained atoms.
 """
 
 import dataclasses
@@ -33,6 +34,7 @@ HAND_STRENGTH = 12.0  # kcal/mol/A^6
 PEPTIDE_STRENGTH = 48.0  # kcal/mol
 CIS = 90.0  # degrees; a peptide nearer to cis than this is cis
 CIS_BUILT = 30.0  # the same for one that was built, where a twisted peptide is a fault
+NAMED = 3  # atoms that an issue names
 
 
 @dataclasses.dataclass(frozen=True)
@@ -54,7 +56,7 @@ class Minimized:
 
     system: System  # with the new coordinates
     before: dict[str, float]  # energy of each term in kcal/mol
-    after: dict[str, float]
+    after: dict[str, float]  # "guard" counts only if the structure had to stay guarded
     moved: np.ndarray  # Angstrom, for each atom
     steps: int
     gradient: float  # root mean square, kcal/mol/A
@@ -68,7 +70,7 @@ class Minimized:
     def __repr__(self) -> str:
         first, last = energy_of(self.before), energy_of(self.after)
         state = "converged" if self.converged else "not converged"
-        told = "".join(f"; {i.message}: {i.count}" for i in self.issues)
+        told = "".join(f"; {i}" for i in self.issues)
         return (
             f"<Minimized: {first:.6g} to {last:.6g} kcal/mol in {self.steps} steps, {state}, "
             f"atoms moved up to {self.moved.max(initial=0):.2f} A{told}>"
@@ -114,10 +116,13 @@ def minimize(
         with VSWITCH and FSHIFT of CHARMM. None: all pairs interact.
     guard
         Keep the hand of tetrahedral centres and the peptide planes while the structure settles.
-        A peptide stays cis or trans, whichever it is nearer to.
+        A peptide stays cis or trans, whichever it is nearer to. If this holds only as long as it
+        is enforced, the guarded structure is returned with the issue `strained`: something there
+        is wrong, such as a loop that does not reach its ends.
     built
         A mask of atoms that were placed by a program and not observed. A twisted peptide among
-        them is no evidence, so it becomes trans, unless it is within 30 degrees of cis.
+        them is no evidence, so it becomes trans, unless it is within 30 degrees of cis. One that
+        joins built to observed atoms always becomes trans.
     """
     system.require_complete()
     n, xyz = len(system.structure), system.structure.xyz[0]
@@ -135,23 +140,33 @@ def minimize(
     for one in restraints:
         _restrain(energy, one, xyz)
     centers, peptides = _centers(system, xyz), _peptides(system)
-    limit = np.where(placed[peptides].any(axis=1), CIS_BUILT, CIS)
-    cis = np.abs(_torsion(xyz[peptides])) < limit
+    some, all_ = placed[peptides].any(axis=1), placed[peptides].all(axis=1)
+    cis = np.abs(_torsion(xyz[peptides])) < np.where(some, CIS_BUILT, CIS)
+    cis &= all_ | ~some
     if guard:
         _guard(energy, centers, peptides, cis, xyz)
     energy.restrict(free)
 
     before, _ = energy.compute(xyz, free)
     settings = {"tolerance": tolerance, "reach": REACH}
-    x, taken = xyz, 0
+    x, taken, issues = xyz, 0, ()
     if guard:
         if before["lennard-jones"] > 0 or _open_bonds(system, xyz, free):
             x, _, done, _ = energy.minimize(x, free, SOFT, True, SOFT_STEPS, **settings)
             taken += done
-        x, _, done, _ = energy.minimize(x, free, 0.0, True, steps, **settings)
-        taken += done
+        guarded = energy.minimize(x, free, 0.0, True, steps, **settings)
+        x = guarded[0]
+        taken += guarded[2]
     x, after, done, gradient = energy.minimize(x, free, 0.0, False, steps, **settings)
-    issues = _changes(centers, peptides, cis, xyz, x)
+    taken += done
+    turned, flipped = _changes(centers, peptides, cis, xyz, x)
+    if guard and (len(turned) or len(flipped)):
+        x, after, _, gradient = guarded
+        what = "would lose its shape without the guard"
+        issues = _told(system, "strained", what, turned, flipped)
+        turned, flipped = _changes(centers, peptides, cis, xyz, x)
+    issues += _told(system, "hand-changed", "changed its hand", turned)
+    issues += _told(system, "peptide-flipped", "went between cis and trans", flipped)
     top = system.topology
     s = top.structure.with_xyz(x).with_issues(*issues)
     return Minimized(
@@ -159,7 +174,7 @@ def minimize(
         before=before,
         after=after,
         moved=np.linalg.norm(x - xyz, axis=1),
-        steps=taken + done,
+        steps=taken,
         gradient=gradient,
         converged=gradient <= tolerance,
         issues=issues,
@@ -285,14 +300,21 @@ def _guard(energy: Energy, centers, peptides, cis, xyz) -> None:
     energy.dihedrals("guard", peptides, PEPTIDE_STRENGTH * ones, ones, delta)
 
 
-def _changes(centers, peptides, cis, start, end) -> tuple[Issue, ...]:
-    turned = int((_volume(centers, start) * _volume(centers, end) <= 0).sum())
-    flipped = int(((np.abs(_torsion(end[peptides])) < CIS) != cis).sum())
-    found = (
-        ("hand-changed", "tetrahedral centres that changed their hand in minimization", turned),
-        ("peptide-flipped", "peptides that went between cis and trans in minimization", flipped),
-    )
-    return tuple(Issue(*one) for one in found if one[2])
+def _changes(centers, peptides, cis, start, end) -> tuple[np.ndarray, np.ndarray]:
+    """Atoms that changed their hand, and the N of peptides that are not as they should be."""
+    turned = _volume(centers, start) * _volume(centers, end) <= 0
+    flipped = (np.abs(_torsion(end[peptides])) < CIS) != cis
+    return centers[turned, 0], peptides[flipped, 2]
+
+
+def _told(system: System, code: str, what: str, *atoms: np.ndarray) -> tuple[Issue, ...]:
+    rows = np.unique(np.concatenate(atoms))
+    if len(rows) == 0:
+        return ()
+    s = system.structure
+    names = [f"{s.label(int(s.atoms.residue[i]))} {s.atoms.name[i]}" for i in rows[:NAMED]]
+    more = f" and {len(rows) - NAMED} more" if len(rows) > NAMED else ""
+    return (Issue(code, f"{what}: {', '.join(names)}{more}", len(rows)),)
 
 
 def _open_bonds(system: System, xyz: np.ndarray, free: np.ndarray) -> bool:

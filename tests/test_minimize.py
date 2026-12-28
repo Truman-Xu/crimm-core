@@ -106,3 +106,55 @@ def test_a_changed_hand_is_reported(system):
     wrong = cc.Restraint(tuple(four), target=-now, strength=1e4)
     out = cc.minimize(y, restraints=[wrong], guard=False)
     assert [(i.code, i.count) for i in out.issues] == [("hand-changed", 1)]
+
+
+def test_a_centre_that_turns_when_released_is_kept_and_reported(system):
+    """The same wrong restraint with the guard: the hand stays, and the strain is told."""
+    y = system("1crn")
+    s = y.structure
+    four = [int(np.flatnonzero(s.mask(seq_id=9, atom=a))[0]) for a in ("N", "C", "CB", "CA")]
+    now = _torsion(s.xyz[0][[four]])[0]
+    wrong = cc.Restraint(tuple(four), target=-now, strength=100.0)
+    released = cc.minimize(y, restraints=[wrong], guard=False)
+    assert [i.code for i in released.issues] == ["hand-changed"]
+    out = cc.minimize(y, restraints=[wrong])
+    assert [i.code for i in out.issues] == ["strained"]
+    assert "A/ALA9 (A) CA" in out.issues[0].message
+    center = np.array([[four[3], *four[:3]]])
+    assert _volume(center, s.xyz[0]) * _volume(center, out.structure.xyz[0]) > 0
+
+
+def turned_peptide(y, before, degrees):
+    """The part of 1CRN up to residue `before` turned about the C-N bond after it."""
+    s = y.structure
+    x = s.xyz[0].copy()
+    c, n = (
+        int(np.flatnonzero(s.mask(seq_id=i, atom=a))[0])
+        for i, a in ((before, "C"), (before + 1, "N"))
+    )
+    axis = (x[n] - x[c]) / np.linalg.norm(x[n] - x[c])
+    part = s.mask(seq_id=range(1, before + 1))
+    v, t = x[part] - x[c], np.radians(degrees)
+    x[part] = (
+        x[c]
+        + v * np.cos(t)
+        + np.cross(axis, v) * np.sin(t)
+        + (v @ axis)[:, None] * axis * (1 - np.cos(t))
+    )
+    return dataclasses.replace(y, topology=dataclasses.replace(y.topology, structure=s.with_xyz(x)))
+
+
+def test_a_cis_peptide_at_a_join_becomes_trans(system):
+    """Residue 2 was copied and 1 was not, so the angle between them is nobody's observation.
+    Between two copied residues it is the template's, and is kept."""
+    y = turned_peptide(system("1crn"), 1, 170.0)
+    s = y.structure
+    row = [
+        int(np.flatnonzero(s.mask(seq_id=i, atom=a))[0])
+        for i, a in ((1, "CA"), (1, "C"), (2, "N"), (2, "CA"))
+    ]
+    assert abs(_torsion(s.xyz[0][[row]])[0]) < 30
+    for built, cis in ((range(2, 4), False), (range(1, 4), True)):
+        out = cc.minimize(y, built=s.mask(seq_id=built))
+        assert (abs(_torsion(out.structure.xyz[0][[row]])[0]) < 90) == cis
+        assert out.issues == ()

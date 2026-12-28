@@ -206,9 +206,12 @@ driver of the machine.
 - The Rust path uses bounded L-BFGS steps. For positive total Lennard-Jones energy or a badly
   stretched bond, start with softened repulsion and no electrostatics. Restore full interactions
   while guarding signed tetrahedral volumes and cis/trans peptide states, then release those guards
-  but keep user restraints. Check the result against the start. This preserves evidence, not an
-  assumed L configuration: it cannot identify an already inverted input. An issue is a reason
-  to inspect the structure even if the gradient converged.
+  but keep user restraints. Check the result against the start. If releasing turned a centre or
+  flipped a peptide, return the guarded structure with the issue `strained` and the atoms: in all 27
+  loops of the study that ended with a D residue, the hand changed at the release and not before. A
+  peptide between built and observed atoms has no evidence for cis and becomes trans.
+- This preserves evidence, not an assumed L configuration: it cannot identify an already inverted
+  input. An issue is a reason to inspect the structure even if the gradient converged.
 - An `engine="openmm"` option for large systems remains a proposal.
 
 ## Further design choices

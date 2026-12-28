@@ -337,6 +337,8 @@ def judge(s: cc.Structure, loop: dict, method: str, built, truth, gpu: int) -> d
             xyz = done.structure.xyz[0]
             out["own"] = measure(system.topology, xyz, loop, truth, known)
             out["own_issues"] = {i.code: i.count for i in done.issues}
+            # a loop that needs the guard to keep its shape is not a plausible one
+            out["own"]["plausible"] &= "strained" not in out["own_issues"]
             out["own_seconds"], out["atoms"] = round(time.time() - start, 1), len(t)
             return out
         xyz, energy = minimize(system, free, gpu)
