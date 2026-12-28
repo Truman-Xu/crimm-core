@@ -11,6 +11,7 @@ import pytest
 from crimm_core import cif
 from crimm_core.columns import dense, ranges
 from crimm_core.mmcif import expand_operators
+from crimm_core.structure import Assembly
 
 DATA = Path(__file__).parent / "data"
 
@@ -232,9 +233,13 @@ def test_assembly_matches_gemmi(name):
     copy = gemmi.make_assembly(
         reference.assemblies[0], reference[0], gemmi.HowToNameCopiedChain.Short
     )
-    expected = np.array([hit.atom.pos.tolist() for hit in copy.all()])
+    polymer = gemmi.EntityType.Polymer  # gemmi keeps the copies on a symmetry axis
+    expected = np.array(
+        [h.atom.pos.tolist() for h in copy.all() if h.residue.entity_type == polymer]
+    )
     s = load(name)
     got = s.assembly(s.assemblies[0].id)
+    got = got[got.residues.seq_id[got.atoms.residue] > 0]
 
     assert len(got) == len(expected)
     np.testing.assert_allclose(got.xyz[0].mean(0), expected.mean(0), atol=1e-3)
@@ -248,6 +253,34 @@ def test_assembly_keeps_handedness_and_bonds():
     assert len(all_copies.bonds) == 60 * len(one.bonds)
     for _chains, rotations, _shifts in s.assemblies[0].generators:
         np.testing.assert_allclose(np.linalg.det(rotations), 1, atol=1e-5)
+
+
+def test_ion_on_a_symmetry_axis_is_kept_once():
+    """An axis along y: one ion lies on it, the other does not."""
+    s = make(
+        ("CA", ".", "ALA", "A", 1, 1, 1, 5.0, 1.0, 1),
+        ("CA", ".", "CA", "B", 2, ".", 1, 0.01, 0.5, 1),
+        ("CA", ".", "CA", "C", 2, ".", 2, 9.0, 1.0, 1),
+    )
+    half_turn = np.diag([-1.0, 1.0, -1.0])
+    rotations, shifts = np.stack([np.eye(3), half_turn]), np.zeros((2, 3))
+    pair = Assembly("1", "", ((("A", "B", "C"), rotations, shifts),))
+    s = dataclasses.replace(s, assemblies=(pair,))
+    whole = s.assembly("1")
+    assert whole.chains.id[whole.residues.chain].tolist() == ["A", "B", "C", "A-2", "C-2"]
+    assert [(i.code, i.count) for i in whole.issues if i.code == "on-axis"] == [("on-axis", 1)]
+
+
+def test_molecules_on_the_axes_of_a_virus():
+    """1A34 has 60 copies of everything but a sulfate and four waters on its 5-fold, 3-fold and
+    2-fold axes. Their occupancies are 0.2, 0.33 and 0.5."""
+    s = load("1a34")
+    whole = s.assembly("1")
+    single = np.flatnonzero(whole.residues.seq_id == 0)
+    original = np.char.partition(whole.chains.id[whole.residues.chain[single]], "-")[:, 0]
+    numbers = whole.residues.auth_seq_id[single]
+    _, count = np.unique(np.char.add(original, numbers.astype(str)), return_counts=True)
+    assert sorted(count[count < 60].tolist()) == [12, 12, 12, 20, 30]
 
 
 def test_unknown_assembly_lists_the_known_ones():

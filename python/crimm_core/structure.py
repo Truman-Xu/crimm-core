@@ -12,9 +12,12 @@ from typing import Self
 
 import numpy as np
 
+from ._native import neighbors
 from .columns import Columns, offsets, ranges
 from .components import ComponentLibrary
 from .errors import Issue, StructureError
+
+ON_AXIS = 1.0  # Angstrom; symmetry copies of one molecule closer than this are the same molecule
 
 
 @dataclasses.dataclass(frozen=True, eq=False, repr=False)
@@ -256,17 +259,24 @@ class Structure:
         return select_conformer(self, altloc)
 
     def assembly(self, id: str = "1") -> Self:
-        """The biological assembly `id`, built by applying its symmetry operators."""
+        """The biological assembly `id`, built by applying its symmetry operators.
+
+        An ion, water or ligand on a symmetry axis is copied onto itself; it is kept once, and
+        `issues` says how many copies were left out.
+        """
         found = next((a for a in self.assemblies if a.id == str(id)), None)
         if found is None:
             known = ", ".join(a.id for a in self.assemblies) or "none"
             raise StructureError(f"no assembly {id!r} in {self.info.id}; it has: {known}")
-        copies, seen = [], {}
+        copies, seen, source = [], {}, []
         for chain_ids, rotations, translations in found.generators:
-            part = self[self.mask(chain=chain_ids)]
+            wanted = self.mask(chain=chain_ids)
+            part = self[wanted]
             if len(part) == 0:
                 continue
+            rows = np.unique(self.atoms.residue[wanted])
             for rotation, translation in zip(rotations, translations, strict=True):
+                source.append(rows)
                 names = []
                 for name in part.chains.id.tolist():
                     seen[name] = seen.get(name, 0) + 1
@@ -280,7 +290,8 @@ class Structure:
                 )
         if not copies:
             raise StructureError(f"assembly {id!r} uses no chain of this structure")
-        return dataclasses.replace(concatenate(copies), assemblies=())
+        whole = dataclasses.replace(concatenate(copies), assemblies=())
+        return _without_repeats(whole, np.concatenate(source))
 
     def topology(self, components: ComponentLibrary | None = None):
         """Bonds, angles, dihedrals and what is missing; see `crimm_core.topology`."""
@@ -314,6 +325,20 @@ class Structure:
             auth_seq_id=np.zeros(n, np.int64),
             ins_code=np.full(n, ""),
         )
+
+
+def _without_repeats(s: Structure, source: np.ndarray) -> Structure:
+    """An assembly without the copies of a molecule that lie on the molecule itself. `source`
+    has the original row of each residue."""
+    single = np.flatnonzero(s.residues.seq_id[s.atoms.residue] == 0)
+    xyz = s.xyz[0][single]
+    pairs = s.atoms.residue[single[neighbors(xyz, xyz, ON_AXIS)]]
+    first, second = pairs[(pairs[:, 0] < pairs[:, 1])].T
+    repeated = np.unique(second[source[first] == source[second]])
+    if len(repeated) == 0:
+        return s
+    issue = Issue("on-axis", "copies of molecules on a symmetry axis left out", len(repeated))
+    return s[~np.isin(s.atoms.residue, repeated)].with_issues(issue)
 
 
 def concatenate(structures) -> Structure:

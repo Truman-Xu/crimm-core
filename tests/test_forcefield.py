@@ -4,6 +4,7 @@
 itself from the sequence with the original CHARMM36 files, on the coordinates made here.
 """
 
+import io
 import json
 from pathlib import Path
 
@@ -173,3 +174,20 @@ def test_viewer_marks_the_atoms_it_should(system):
     style = next(line for line in html.splitlines() if "magentaCarbon" in line)
     serials = [int(n) for n in re.search(r"\[([\d, ]+)\]", style).group(1).split(",")]
     assert serials == list(range(before, before + atoms))
+
+
+def test_no_dihedral_over_a_straight_angle():
+    """Acetonitrile: H-C-C#N is not a torsion, and CGenFF has no parameters for it. The atoms
+    at its ends still are three bonds apart."""
+    atoms = zip(("C2", "C1", "N"), "CCN", (0.0, 1.47, 2.65), strict=True)
+    columns = "id type_symbol label_atom_id label_alt_id label_comp_id label_asym_id "
+    columns += "label_entity_id label_seq_id auth_seq_id Cartn_x Cartn_y Cartn_z occupancy "
+    columns = (columns + "pdbx_PDB_model_num").split(" ")
+    lines = ["data_TEST", "loop_", *(f"_atom_site.{c}" for c in columns)]
+    lines += [f"{i} {e} {a} . CCN A 1 . 1 {x} 0 0 1 1" for i, (a, e, x) in enumerate(atoms, 1)]
+    top = cc.prepare(cc.read(io.StringIO("\n".join(lines) + "\n")).topology()).apply()
+    y = cc.ForceField.charmm36().assign(top)
+    y.require_complete()
+    assert y.template.tolist() == ["ACN"]
+    assert len(top.dihedrals) == 3
+    assert len(y.dihedrals) == 0

@@ -28,6 +28,7 @@ CHARMM36 = (
 )
 
 ALPHA = 2  # the place of CA among the atoms of a CMAP term
+STRAIGHT = 0.57  # degrees from 0 or 180, as in CHARMM
 SIDES = ("+", "-", "~")  # first letters of the names of atoms in other residues
 
 
@@ -247,7 +248,7 @@ def _build(ff: ForceField, top: Topology, assigned: Assignment) -> System:
     pairs = _with_template_bonds(top, matches, offsets)
     bonds = look.bonds(_among(pairs, known))
     angles = look.angles(_among(top.angles, known))
-    dihedrals = look.dihedrals(_among(top.dihedrals, known))
+    dihedrals = look.dihedrals(_not_linear(_among(top.dihedrals, known), angles))
     impropers = look.impropers(_among(links.terms("impropers")[0], known))
     rows, mirrored = links.terms("cmaps")
     inside = known[rows].all(axis=1)
@@ -307,6 +308,18 @@ def _issues(top, matches, undefined, particles, missing) -> tuple[Issue, ...]:
 
 def _among(rows: np.ndarray, known: np.ndarray) -> np.ndarray:
     return rows[known[rows].all(axis=1)] if len(rows) else rows
+
+
+def _not_linear(dihedrals: np.ndarray, angles: AngleTerms) -> np.ndarray:
+    """The dihedrals that are defined: not those over an angle that is straight at rest, as in
+    nitriles and alkynes. Force fields have no parameters for them, and CHARMM makes none."""
+    straight = np.minimum(np.abs(angles.theta0 - 180), np.abs(angles.theta0)) < STRAIGHT
+    ends = {tuple(t) for t in angles.atoms[straight].tolist()}
+    if not ends:
+        return dihedrals
+    ends |= {t[::-1] for t in ends}
+    keep = [tuple(d[:3]) not in ends and tuple(d[1:]) not in ends for d in dihedrals.tolist()]
+    return dihedrals[np.array(keep, bool)]
 
 
 def _with_template_bonds(top, matches, offsets) -> np.ndarray:
