@@ -308,6 +308,14 @@ def typed(s: cc.Structure, loop: dict) -> tuple[cc.System, list[str]]:
     return system, left_out
 
 
+def relax(system: cc.System, loop: dict, free: np.ndarray) -> cc.Minimized:
+    """The same with crimm-core's own minimizer, on one core."""
+    s = system.structure
+    held = (s.atoms.element != "H") & ~free
+    built = loop_mask(s, loop)
+    return cc.minimize(system, hold=held, strength=HOLD / 418.4, built=built, steps=STEPS)
+
+
 def judge(s: cc.Structure, loop: dict, method: str, built, truth, gpu: int) -> dict:
     wanted = loop["end"] - loop["start"] + 1
     if len(built) != wanted:
@@ -323,6 +331,14 @@ def judge(s: cc.Structure, loop: dict, method: str, built, truth, gpu: int) -> d
         system, out["left_out"] = typed(joined, loop)
         t = system.structure
         free = loop_mask(t, loop, margin=FREE)
+        if gpu < 0:
+            start = time.time()
+            done = relax(system, loop, free)
+            xyz = done.structure.xyz[0]
+            out["own"] = measure(system.topology, xyz, loop, truth, known)
+            out["own_issues"] = {i.code: i.count for i in done.issues}
+            out["own_seconds"], out["atoms"] = round(time.time() - start, 1), len(t)
+            return out
         xyz, energy = minimize(system, free, gpu)
         out["minimized"] = measure(system.topology, xyz, loop, truth, known)
         out["energy"] = round(energy, 1)
@@ -339,7 +355,7 @@ def judge(s: cc.Structure, loop: dict, method: str, built, truth, gpu: int) -> d
 
 def score(task) -> list[dict]:
     mirror, path, gpus = task
-    gpu = multiprocessing.current_process()._identity[0] % gpus
+    gpu = multiprocessing.current_process()._identity[0] % gpus if gpus else -1
     rows = json.loads(path.read_text())
     s = load(mirror, rows[0]["loop"]["id"])
     out, seen = [], set()
@@ -375,7 +391,7 @@ def main() -> None:
     parser.add_argument("built", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--jobs", type=int, default=4)
-    parser.add_argument("--gpus", type=int, default=1)
+    parser.add_argument("--gpus", type=int, default=1, help="0: crimm-core's own minimizer")
     parser.add_argument("--only", nargs="*", help="entries")
     args = parser.parse_args()
     paths = sorted(args.built.glob("*.json"), key=os.path.getsize, reverse=True)

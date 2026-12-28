@@ -85,8 +85,8 @@ def load(mirror: Path, entry: str) -> cc.Structure:
 # ---------------------------------------------------------------------------- the two routes
 
 
-def by_core(s: cc.Structure, rec: Record, program: str) -> int:
-    from crimm_core.adaptors import charmm
+def typed(s: cc.Structure, rec: Record, program: str) -> cc.System:
+    """Prepared and typed; what has no parameters is left out by name."""
     from ligands import with_cgenff
 
     directory = rec.path.parent
@@ -116,10 +116,15 @@ def by_core(s: cc.Structure, rec: Record, program: str) -> int:
     system.require_complete()
     charge = float(system.particles.charge.sum())
     rec.reach("typed", atoms=len(system.structure), charge=charge)
-    charmm.export(system, directory)
+    return system
 
+
+def by_core(s: cc.Structure, rec: Record, program: str) -> int:
+    from crimm_core.adaptors import charmm
     from pycharmm import lingo
 
+    system, directory = typed(s, rec, program), rec.path.parent
+    charmm.export(system, directory)
     os.chdir(directory)
     lingo.charmm_script("stream load.str")
     return len(system.structure)
