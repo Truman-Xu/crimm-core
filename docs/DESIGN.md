@@ -227,11 +227,13 @@ same tables for a residue, so that they can be compared on one system.
   values. A ligand that is not bound covalently has all its 1-4 pairs inside, so both rules can
   hold in one system. `System` needs a charge factor for each 1-4 pair.
 - **The other program must be able to express it.** OpenMM can, pair by pair. In CHARMM, `E14FAC`
-  is one factor for the whole system, but the BLaDE and OpenMM engines of recent versions take one
-  for each atom (`scalar e14f set`; a pair gets the geometric mean; `doc/blade.info`,
-  `doc/openmm.info`). BLaDE stores it by atom type, so ligand types must not be shared with the
-  protein. CHARMM's other energy routines ignore it without an error, so the export of a mixed
-  system writes the command and says which engines are valid. To be tested against OpenMM.
+  is one factor for the whole system, but BLaDE and CHARMM's OpenMM interface take one for each atom
+  (`scalar e14f set`; a pair gets the geometric mean; `doc/blade.info`, `doc/openmm.info`). Tested
+  with BLaDE on 5PFE: scaling only the ligand changes the energy by -6.524 kcal/mol, as does
+  CHARMM's CPU engine by a detour (-6.5241). Two traps, both silent, that the export has to guard:
+  - the other energy routines ignore the setting, so preparing on the CPU gives another energy;
+  - `e14fac` in a later energy or nonbonded command puts all atoms back to one value.
+  BLaDE stores the factor by atom type, so ligand types must not be shared with the protein.
 - **Between molecules** both families combine Lennard-Jones parameters in the same way
   (Lorentz-Berthelot), so a mixed system is well defined, if not validated.
 

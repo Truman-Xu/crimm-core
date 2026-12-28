@@ -13,8 +13,8 @@ evidence.
 | 2. Bridge from crimm-core to crimm | done |
 | *Checkpoint: the owner reviews* | passed |
 | 3. Loop builders, on hidden known loops and on real gaps | done |
-| 4. Both routes into CHARMM | |
-| *Checkpoint* | |
+| 4. Both routes into CHARMM | done |
+| *Checkpoint: the owner reviews* | **now** |
 | 5. Procedures: scripts first, then names for the steps that recur | |
 | 6. Readability test: can a structural biologist find the planted mistake? | |
 | *Checkpoint* | |
@@ -171,3 +171,75 @@ issues 227 to 229; 230 is about overlapping ends that are not reported.
 - A loop is reported with its source and local RMSD, not only as built.
 - Copying, closing and checking are one step for the user, with guarded minimization inside.
 - An arc is a last resort and is marked as a guess.
+
+## Step 4. Into CHARMM
+
+`to_charmm.py` takes each of the 200 entries through crimm-core and through crimm (`3106082`), both
+from the same atoms, loads them with PyCHARMM and minimizes with the heavy atoms restrained
+(5 kcal/mol/A^2, 200 steps of SD and 300 of ABNR). All measurements are made on what CHARMM holds.
+`report_charmm.py` makes the tables. Gaps are not built here: chains become segments with neutral
+caps. A ligand without CGenFF parameters is left out and named.
+
+`mended` is crimm with one change, made by the study: the C-terminal caps are turned to where they
+belong.
+
+| Entries that got as far as | crimm-core | crimm | crimm, mended |
+| --- | ---: | ---: | ---: |
+| read | 200 | 200 | 200 |
+| prepared | 200 | 165 | 165 |
+| fully typed | 182 | 165 | 165 |
+| loaded, no atoms on top of each other | 173 | 76 | 131 |
+| finite energy | 173 | 73 | 126 |
+| minimized, no strain left | 167 | 69 | 122 |
+| intact | **162** | **68** | **121** |
+
+**1. One bug costs crimm 53 entries.** The N of the CT3 cap is put at a fixed angle, often onto the
+O of its own residue, 1UBQ with default settings included (crimm issue 233).
+
+**2. The next cause is all or nothing.** One ion, disulfide or residue that crimm has no definition
+for ends the preparation of the whole entry: 35 entries (issue 234 for ions). crimm-core leaves the
+part out, names it, and goes on.
+
+**3. Whatever is built is built blind.** Caps and side chains are placed by geometry alone, in both
+programs, and land on neighbours or in short gaps on each other. In crimm-core heavy atoms overlap
+in 9 entries.
+
+**4. Minimization hides such faults instead of showing them.** In 5 entries
+of crimm-core the energy came down nicely, and an L residue had become a D residue. In 3 of them a
+cap or a built side chain had been put 0.5 to 0.9 A from its alpha hydrogen (7BGP, 5V6Z, 8DQJ); the
+other 2 are not explained yet (5KZF, 7BTR). In 1HM0 it pushed apart three copies of one calcium. Step 3
+found the same with loops. A structure has to be checked for clashes before minimization and for its
+stereochemistry after it.
+
+**5. What crimm-core leaves out, it says**: of the observed heavy atoms that did not reach CHARMM,
+all are in a residue it names, but for the terminal OXT that a cap replaces (56 entries) and
+residues with too few atoms, which are counted and not named (3 entries).
+
+**6. Nucleic acids are the weak side of both.** RNA: 0 of 12 with crimm-core, 0 with crimm; DNA: 5
+and 3 of 15. crimm-core does not know single nucleotides and some ends left by gaps. Some small
+entries fail only by the strain criterion (below).
+
+**7. Ligands.** CGenFF gave parameters for 125 of 233 kinds; 19 have a penalty over 50 and need
+checking. 78 are bonded to another residue, which CGenFF cannot take as they are; 24 it refused; 6
+have a halogen with a lone pair, which crimm-core does not support yet.
+
+### What to keep in mind
+
+- Two faults of crimm-core were found with these entries and fixed before the final run: copies of
+  molecules on a symmetry axis, and dihedrals over a straight angle. crimm has the second one too
+  (issue 235) and was not changed. **The comparison therefore favours crimm-core**; the 100 unseen
+  entries will give the fair one.
+- "No strain left" includes a van der Waals energy below zero. That is too strict for small nucleic
+  acids: 5 entries fail by it with an otherwise normal energy. The rule was fixed before the results
+  and was kept.
+- The check for overlapping atoms was added after a trial with 8 entries, before the full run. A
+  check for chirality first counted a flat ligand (5U3F) and now ignores flat atoms.
+- Structures with loops built in step 3 have not been taken into CHARMM yet.
+
+### What follows for the design
+
+- An entry is never all or nothing: what cannot be typed is left out by name.
+- Placing atoms looks at the surroundings: rotate a cap or side chain to a free position, and say so
+  if there is none. For a gap of one or two residues there may be no room for two caps.
+- Checking is a step of its own, before and after minimization, and part of every procedure.
+- The minimizer holds chirality and peptide planes until clashes are gone, as in step 3.
