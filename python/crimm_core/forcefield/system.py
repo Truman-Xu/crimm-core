@@ -157,6 +157,46 @@ class System:
     def structure(self):
         return self.topology.structure
 
+    @functools.cached_property
+    def close_pairs(self) -> tuple[np.ndarray, np.ndarray]:
+        """Pairs that do not interact (one or two bonds apart), and those three bonds apart."""
+        top, n = self.topology, len(self.particles)
+
+        def keys(rows):
+            low, high = rows.min(axis=1).astype(np.int64), rows.max(axis=1).astype(np.int64)
+            return np.unique(low * n + high)
+
+        near = np.union1d(keys(self.bonds.atoms), keys(top.angles[:, [0, 2]]))
+        far = np.setdiff1d(keys(top.dihedrals[:, [0, 3]]), near)
+        return tuple(np.stack([k // n, k % n], axis=1) for k in (near, far))
+
+    @functools.cached_property
+    def lennard_jones(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """A type number for each atom, and the well depth and distance of the minimum for each
+        two types, with the pair corrections (NBFIX)."""
+        p = self.particles
+        types, first, code = np.unique(p.type, return_index=True, return_inverse=True)
+        depth = np.sqrt(np.outer(p.epsilon[first], p.epsilon[first]))
+        reach = np.add.outer(p.radius[first], p.radius[first])
+        index = {t: i for i, t in enumerate(types.tolist())}
+        for (a, b), (e, r) in self.pairs.items():
+            i, j = index[a], index[b]
+            depth[i, j] = depth[j, i] = e
+            reach[i, j] = reach[j, i] = r
+        return code, depth, reach
+
+    @functools.cached_property
+    def lennard_jones_14(self) -> tuple[np.ndarray, np.ndarray]:
+        """Well depth and distance of the minimum for each pair three bonds apart."""
+        p, (a, b) = self.particles, self.close_pairs[1].T
+        depth = np.sqrt(p.epsilon_14[a] * p.epsilon_14[b])
+        reach = p.radius_14[a] + p.radius_14[b]
+        if self.pairs:
+            for k, (i, j) in enumerate(zip(p.type[a].tolist(), p.type[b].tolist(), strict=True)):
+                if (min(i, j), max(i, j)) in self.pairs:
+                    depth[k], reach[k] = self.pairs[min(i, j), max(i, j)]
+        return depth, reach
+
     def without_undefined(self) -> Self:
         """The system without the residues that the force field does not know.
 

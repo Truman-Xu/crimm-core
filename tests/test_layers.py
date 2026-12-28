@@ -23,7 +23,7 @@ LAYERS = (
         "editing",
         "prepare",
     ),
-    ("forcefield",),
+    ("forcefield", "minimize"),
     ("adaptors", "write", "viewer"),
 )
 LAYER = {name: number for number, names in enumerate(LAYERS, start=1) for name in names}

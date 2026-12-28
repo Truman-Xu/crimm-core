@@ -180,9 +180,7 @@ that program's limits and conventions.
   `tools/build_charmm36.py` refresh them.
 - **No CHARMM names** in layers 1 to 4.
 
-## Decided, not built yet
-
-### A minimizer of our own, in Rust
+## A minimizer of our own, in Rust
 
 Preparation needs a minimizer to close loops and relax what was built, and it has to work after a
 plain `pip install`. OpenMM stays an optional extra: it is large, and its GPU builds follow the
@@ -195,7 +193,7 @@ driver of the machine.
 - **Holding parts of the system is part of the design, not an addition.** Most preparation steps
   relax one part while the rest stays. Every call takes selections (masks) for:
   - *fixed* atoms, which do not move at all. They leave the variables, and terms among fixed atoms
-    only are never computed, so relaxing a loop in a large protein costs what the loop costs;
+    only are omitted. Building the neighbour grid still visits the whole system;
   - *restrained* atoms, pulled to a reference position by a harmonic force, with a force constant
     for each atom;
   - *restrained geometry*: distances, angles and dihedrals. Trans peptides and L residues are held
@@ -205,12 +203,20 @@ driver of the machine.
   atoms moved.
 - **Checked against OpenMM** term by term, energies and forces, on the systems of the tests, and
   then on the loops of the study, for which the OpenMM results exist.
-- The same call takes `engine="openmm"` for large systems.
+- The Rust path uses bounded L-BFGS steps. For positive total Lennard-Jones energy or a badly
+  stretched bond, start with softened repulsion and no electrostatics. Restore full interactions
+  while guarding signed tetrahedral volumes and cis/trans peptide states, then release those guards
+  but keep user restraints. Check the result against the start. This preserves evidence, not an
+  assumed L configuration: it cannot identify an already inverted input. An issue is a reason
+  to inspect the structure even if the gradient converged.
+- An `engine="openmm"` option for large systems remains a proposal.
+
+## Further design choices
 
 ### Build time
 
 The core package compiles in **under 30 s on one core of a CPU from 2020**, everything included.
-Now: 17.5 s on one core of a Ryzen 9 5950X, of which almost all is dependencies. What needs more
+Before adding the minimizer: 17.5 s on one core of a Ryzen 9 5950X, of which almost all is dependencies. What needs more
 goes into an optional package, not into the core. PyPI gets compiled wheels, so users do not
 compile; the limit keeps installation from source and development quick.
 

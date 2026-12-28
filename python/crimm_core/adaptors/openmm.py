@@ -195,16 +195,10 @@ def _nonbonded(openmm, system: System, periodic: bool, cutoff, switch):
     sigma = 2 * p.radius * SIGMA * NM
     for q, r, e in zip(p.charge.tolist(), sigma.tolist(), epsilon.tolist(), strict=True):
         force.addParticle(q, r, e)
-    excluded, fourth = _exceptions(system)
+    excluded, fourth = system.close_pairs
     for i, j in excluded.tolist():
         force.addException(i, j, 0.0, 1.0, 0.0)
-    depth = np.sqrt(p.epsilon_14[fourth[:, 0]] * p.epsilon_14[fourth[:, 1]])
-    reach = p.radius_14[fourth[:, 0]] + p.radius_14[fourth[:, 1]]
-    if corrected:
-        for k, (i, j) in enumerate(fourth.tolist()):
-            key = tuple(sorted((str(p.type[i]), str(p.type[j]))))
-            if key in system.pairs:
-                depth[k], reach[k] = system.pairs[key]
+    depth, reach = system.lennard_jones_14
     product = p.charge[fourth[:, 0]] * p.charge[fourth[:, 1]]
     for (i, j), qq, r, e in zip(
         fourth.tolist(), product.tolist(), (reach * SIGMA * NM).tolist(), (depth * KJ).tolist(),
@@ -227,19 +221,11 @@ def _nonbonded(openmm, system: System, periodic: bool, cutoff, switch):
 
 def _corrected_lennard_jones(openmm, system: System, excluded):
     """Lennard-Jones by a table over atom types, in which some pairs have their own values."""
-    p = system.particles
-    types, first, code = np.unique(p.type, return_index=True, return_inverse=True)
-    depth = np.sqrt(np.outer(p.epsilon[first], p.epsilon[first]))
-    reach = np.add.outer(p.radius[first], p.radius[first])
-    index = {t: i for i, t in enumerate(types.tolist())}
-    for (a, b), (e, r) in system.pairs.items():
-        i, j = index[a], index[b]
-        depth[i, j] = depth[j, i] = e
-        reach[i, j] = reach[j, i] = r
+    code, depth, reach = system.lennard_jones
     force = openmm.CustomNonbondedForce(
         "e*(x^2 - 2*x); x = (r0/r)^6; e = depth(t1, t2); r0 = reach(t1, t2)"
     )
-    n = len(types)
+    n = len(depth)
     for name, table in (("depth", depth * KJ), ("reach", reach * NM)):
         function = openmm.Discrete2DFunction(n, n, table.ravel(order="F").tolist())
         force.addTabulatedFunction(name, function)
@@ -249,20 +235,6 @@ def _corrected_lennard_jones(openmm, system: System, excluded):
     for i, j in excluded.tolist():
         force.addExclusion(i, j)
     return force
-
-
-def _exceptions(system: System) -> tuple[np.ndarray, np.ndarray]:
-    """Pairs that do not interact (one or two bonds apart), and those three bonds apart."""
-    top = system.topology
-    n = len(system.particles)
-
-    def keys(rows):
-        low, high = rows.min(axis=1).astype(np.int64), rows.max(axis=1).astype(np.int64)
-        return np.unique(low * n + high)
-
-    near = np.union1d(keys(system.bonds.atoms), keys(top.angles[:, [0, 2]]))
-    far = np.setdiff1d(keys(top.dihedrals[:, [0, 3]]), near)
-    return tuple(np.stack([k // n, k % n], axis=1) for k in (near, far))
 
 
 def _named(force, name: str):

@@ -12,6 +12,7 @@ from .cif import CifError
 from .components import ComponentLibrary
 from .errors import CrimmError, Issue, StructureError
 from .forcefield import ForceField, System
+from .minimize import Minimized, Restraint, minimize
 from .mmcif import read
 from .prepare import Plan, prepare
 from .structure import Structure, concatenate
@@ -25,12 +26,15 @@ __all__ = [
     "CrimmError",
     "ForceField",
     "Issue",
+    "Minimized",
     "Plan",
+    "Restraint",
     "Structure",
     "StructureError",
     "System",
     "Topology",
     "concatenate",
+    "minimize",
     "prepare",
     "read",
     "write_cif",
