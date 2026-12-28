@@ -6,9 +6,10 @@
 
 For each gap the sources are tried in this order: another copy of the protein in the structure
 itself, then the loops of `build_loops.py` by homology, from AlphaFold, from relatives without
-side chains, and an arc. A loop is put in only if its ends come near the chain, and if it is
-closed, free of clashes, plausible and not strained after it was relaxed. Otherwise the next one
-is tried, and a gap for which none will do stays a gap.
+side chains, and an arc. Templates whose ends reach the chain come before those that miss it by
+some Angstrom, and an arc, which is a guess, is used for short gaps only. A loop is put in only if
+it is closed, free of clashes, plausible and not strained after it was relaxed. Otherwise the next
+one is tried, and a gap for which none will do stays a gap.
 """
 
 import argparse
@@ -23,10 +24,12 @@ import numpy as np
 from common import BACKBONE, load, loop_mask, loops, residues_of
 from crimm_core._native import neighbors
 from crimm_core.geometry import superpose
-from score_loops import CLASH, FREE, insert, measure, nearby, relax, typed
+from score_loops import CLASH, FREE, atom, insert, measure, nearby, relax, typed
 
 ORDER = ("homology", "alphafold", "backbone", "arc")
-FAR = 3.0  # Angstrom between C and N; of hidden loops that began further apart 27 of 30 were wrong
+FAR = 6.0  # Angstrom between C and N; a template that misses by more is refused
+APART = 3.0  # above this most copied loops are over 2 A off, though closer than an arc
+LONGEST_GUESS = 4  # residues; of longer hidden arcs 101 of 104 were over 2 A off
 AROUND = 10  # residues on either side by which a loop is fitted
 DOUBTFUL = 1.0  # Angstrom; the template differs this much around the gap
 
@@ -40,6 +43,7 @@ class Gap:
     end: int
     source: str = ""  # empty: still a gap
     fit: float | None = None  # RMSD of the template around the gap, Angstrom
+    apart: float = 0.0  # the longer C-N distance at its ends before it was closed, Angstrom
     guess: bool = False
     refused: tuple[str, ...] = ()
 
@@ -49,7 +53,8 @@ class Gap:
             return "not built"
         if self.guess:
             return "a guess: it closes the chain and predicts nothing"
-        return "doubtful" if self.fit is None or self.fit > DOUBTFUL else "good"
+        poor = self.fit is None or self.fit > DOUBTFUL or self.apart > APART
+        return "doubtful" if poor else "good"
 
     def __str__(self) -> str:
         fit = "" if self.fit is None else f", template within {self.fit:.2f} A around the gap"
@@ -64,15 +69,30 @@ def candidates(directory: Path, entry: str) -> list[dict]:
     ]
 
 
-def fill(s: cc.Structure, built: list[dict]) -> tuple[cc.Structure, list[Gap]]:
-    """Waters do not stand in the way of a loop; those inside one are left out, as an issue."""
+def fill(
+    s: cc.Structure, built: list[dict], longest_guess: int = LONGEST_GUESS
+) -> tuple[cc.Structure, list[Gap]]:
+    """Waters do not stand in the way of a loop; those inside one are left out, as an issue.
+    A gap for which there is no template and that is longer than `longest_guess` stays."""
     report = []
     for loop in gaps_of(s):
         gap = Gap(loop["chain"], loop["start"], loop["end"])
-        for source, fit, guess, residues in offers(s, loop, built, report):
-            better, why = put_in(s, loop, residues, guess)
+        try:
+            found = [(ends_apart(s, loop, x[-1]), *x) for x in offers(s, loop, built, report)]
+        except LookupError as error:  # the residues next to the gap are incomplete
+            found, gap.refused = [], (f"every loop: {error}",)
+        # templates that reach the chain, those that hardly do, and guesses; else in their order
+        found.sort(key=lambda x: (x[3], x[0] > APART))
+        for apart, source, fit, guess, before, residues in found:
+            if guess and len(residues) > longest_guess:
+                better, why = None, f"{len(residues)} residues are too many for a guess"
+            elif apart > FAR:
+                better, why = None, f"an end is {apart:.1f} A from the chain"
+            else:
+                better, why = put_in(s, loop, residues, guess)
             if better is not None:
                 s, gap.source, gap.fit, gap.guess = better, source, fit, guess
+                gap.apart = round(max(apart, before), 2)
                 break
             gap.refused += (f"{source}: {why}",)
         report.append(gap)
@@ -107,8 +127,19 @@ def gaps_of(s: cc.Structure) -> list[dict]:
     return out
 
 
+def ends_apart(s: cc.Structure, loop: dict, residues: list[dict]) -> float:
+    """The longer of the two C-N distances between a loop and the chain, in Angstrom."""
+    before = s.xyz[0][atom(s, loop, loop["start"] - 1, "C")]
+    after = s.xyz[0][atom(s, loop, loop["end"] + 1, "N")]
+    first, last = residues[0]["atoms"], residues[-1]["atoms"]
+    if "N" not in first or "C" not in last:
+        return float("inf")  # nothing to join; the other loops may do
+    return float(max(np.linalg.norm(before - first["N"]), np.linalg.norm(after - last["C"])))
+
+
 def offers(s: cc.Structure, loop: dict, built: list[dict], report: list[Gap]):
-    """Source, fit around the gap, whether it is a guess, and residues of each loop there is.
+    """Source, fit around the gap, whether it is a guess, how far apart its ends were when it was
+    first built (if that was in another chain), and residues of each loop there is.
 
     A loop that was itself filled in is no better in a second chain: it keeps its source, and its
     fit is the worse of the two.
@@ -132,10 +163,11 @@ def offers(s: cc.Structure, loop: dict, built: list[dict], report: list[Gap]):
                 guess = any(g.guess for g in origin)
                 source = f"{sources} (as in chain {chain})"
                 fit = None if guess else max(fits)
-            found.append((bool(origin), fit, source, guess, residues))
+            apart = max((g.apart for g in origin), default=0.0)
+            found.append((bool(origin), fit, source, guess, apart, residues))
     # observed loops first, then the closest
-    for _, fit, source, guess, residues in sorted(found, key=lambda x: (x[0], x[1] or 0.0)):
-        yield source, fit, guess, residues
+    for _, fit, source, guess, apart, residues in sorted(found, key=lambda x: (x[0], x[1] or 0.0)):
+        yield source, fit, guess, apart, residues
     for method in ORDER:
         for row in built:
             here = row["loop"]
@@ -151,7 +183,7 @@ def offers(s: cc.Structure, loop: dict, built: list[dict], report: list[Gap]):
                     continue
                 residues = placed[1]
             template = f" from {source['template']}" if source.get("template") else ""
-            yield method + template, source.get("local_rmsd"), method == "arc", residues
+            yield method + template, source.get("local_rmsd"), method == "arc", 0.0, residues
 
 
 def overlap(gap: Gap, loop: dict) -> bool:
@@ -189,8 +221,6 @@ def put_in(s: cc.Structure, loop: dict, residues: list[dict], guess: bool):
     joined = nearby(insert(s, loop, residues), loop)
     joined = joined[~joined.mask(kind="water")]
     first = measure(joined.topology(), joined.xyz[0], loop, None)
-    if max(first["seams"]) > FAR:
-        return None, f"an end is {max(first['seams']):.1f} A from the chain"
     inside = range(loop["start"] + 1, loop["end"] + 1)
     known = () if guess else [i for i in first["cis"] + first["cis_proline"] if i in inside]
     system, _ = typed(joined, loop)

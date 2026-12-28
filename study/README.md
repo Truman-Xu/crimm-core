@@ -164,21 +164,22 @@ criteria. Loops that pass all three, out of 180 hidden loops and 224 real gaps:
 
 | Method | Hidden: OpenMM, guarded | own | Gaps: OpenMM, guarded | own |
 | --- | ---: | ---: | ---: | ---: |
-| deposited (control) | 171 | 173 | | |
-| homology | 140 | 147 | 93 | 96 |
-| alphafold | 146 | 147 | 165 | 156 |
-| relatives | 50 | 51 | 28 | 31 |
-| backbone | 120 | 121 | 95 | 92 |
-| arc | 137 | 147 | 190 | 203 |
+| deposited (control) | 171 | 172 | | |
+| homology | 140 | 146 | 93 | 100 |
+| alphafold | 146 | 146 | 165 | 162 |
+| relatives | 50 | 50 | 28 | 30 |
+| backbone | 120 | 119 | 95 | 95 |
+| arc | 137 | 147 | 190 | 206 |
 
+- This is the second run. A loop that keeps its stereochemistry only under the guard is now returned
+  guarded, reported as `strained` and counted as failed here (67 loops, the control included, 56 of them
+  `backbone`); a peptide that joins the loop to the chain becomes trans.
 - Trying the methods in order leaves 13 real gaps without a loop that passes, against 16.
-- **D residues:** none in copied loops or arcs. `backbone` still has 27 loops with one (OpenMM: 37).
-  In all 27 the hand changed during minimization, and all are reported as `hand-changed`.
-- **AlphaFold in real gaps is worse.** 18 loops pass only with OpenMM: 9 keep a peptide that was
-  within 30 degrees of cis after copying, and 9 have a twisted peptide. The guard of the study makes
-  every peptide trans that is not cis in the template; the minimizer does not know the template.
+- **D residues: none.** In the first run 27 `backbone` loops had one (OpenMM: 37). Every one came with
+  the release of the guard, in loops whose ends began 6 to 50 A from the chain.
+- **AlphaFold in real gaps** passes 162 times, 156 in the first run.
 - **The place of a loop does not improve.** 112 of the 147 hidden arcs that pass are over 2 A off.
-- Time for a loop: median 9 s, a tenth over 27 s, at most 6 minutes.
+- Time for a loop: median 10 s, a tenth over 33 s, at most 9 minutes, on a busy machine.
 
 ### What to keep in mind
 
@@ -291,4 +292,29 @@ python study/workflows.py MIRROR 5g22 training dataset
 
 The common part ends earlier than preparation: choosing coordinates is shared, but the decision
 about which molecules belong must precede building atoms. Keep that decision visible. These are
-study scripts, not settled API names. Loop insertion and solvation are not part of this pilot.
+study scripts, not settled API names. Solvation is not part of this pilot.
+
+### Filling gaps
+
+`fill_gaps.py` fills all gaps of a structure, symmetry copies included, and says where each loop came
+from and what was refused (`workflows.py ... md --loops DIR` uses it). Another copy of the protein in
+the structure comes first, then the loops of step 3. A loop copied from a filled chain keeps the
+source and the trust of the original. The 93 entries with gaps have 383:
+
+| | first rules | present rules |
+| --- | ---: | ---: |
+| filled from a template | 193 | 290 |
+| of these good / doubtful | 131 / 62 | 136 / 154 |
+| filled with an arc, a guess | 138 | 11 |
+| still a gap | 47 | 82 |
+| entries complete without a guess | 30 | 55 |
+
+- **The first rules** refused every template that missed the chain by over 3 A, and took an arc
+  instead. That was wrong: of 17 hidden loops that began 3 to 6 A apart, the template ended closer
+  to the crystal than the arc in 13. Such a template is now used, after all better ones, and marked
+  doubtful (as is one that differs by over 1 A around the gap). Over 6 A it is refused.
+- **An arc is for up to 4 residues.** Of the longer hidden arcs that pass, 101 of 104 are over 2 A
+  off; of the shorter ones 11 of 43. The first rules even drew arcs of over 100 residues.
+- The first run stopped at two entries (5 gaps, not in its column) with incomplete residues next to
+  a gap. Now only that gap stays.
+- These limits were chosen on the hidden loops of the same entries. The unseen entries will test them.
