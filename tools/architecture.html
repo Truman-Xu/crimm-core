@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>crimm-core architecture</title>
+<style>
+:root{--bg:#f3f5f7;--panel:#fff;--ink:#1b232c;--soft:#5b6774;--line:#d5dbe1;--edge:#8793a0;--node:#fff;--tint:12%;
+--l1:#3f6fb0;--l2:#17807a;--l3:#5b7f1f;--l4:#a86a10;--l5:#b2472f;--l6:#7b559f;--l0:#6d7884}
+@media(prefers-color-scheme:dark){:root{--bg:#12161b;--panel:#1a2027;--ink:#e6ebf0;--soft:#9ba7b4;--line:#303944;--edge:#6f7c8a;--node:#1a2027;--tint:20%;
+--l1:#7da7e0;--l2:#4fbdb3;--l3:#a3c55c;--l4:#e0a549;--l5:#ec8a72;--l6:#bb98de;--l0:#98a4b0}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr);overflow:hidden}
+code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+button,input{font:inherit;color:inherit}button{cursor:pointer;background:none;border:0}
+:focus-visible{outline:2px solid var(--l1);outline-offset:2px}
+header{background:var(--panel);border-bottom:1px solid var(--line);padding:8px 12px 0;position:relative;z-index:5}
+.top{display:flex;gap:10px;align-items:center}.top h1{font-size:15px;margin:0;font-weight:650;white-space:nowrap}
+.find{margin-left:auto;position:relative;flex:0 1 250px}.find input{width:100%;padding:5px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg)}
+#hits{position:absolute;right:0;top:calc(100% + 4px);width:min(340px,86vw);background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 28px #0003;max-height:50vh;overflow:auto;display:none}
+#hits button{display:block;width:100%;text-align:left;padding:6px 10px}#hits button:hover,#hits button:focus{background:var(--bg)}#hits small{color:var(--soft);display:block}
+nav{display:flex;gap:2px;overflow-x:auto;margin-top:6px;scrollbar-width:none}
+nav button{padding:6px 10px 8px;white-space:nowrap;color:var(--soft);border-bottom:2px solid transparent}
+nav button[aria-current=true]{color:var(--ink);border-color:var(--ink);font-weight:600}nav i{width:1px;background:var(--line);margin:6px 6px;flex:none}
+main{position:relative;overflow:hidden;display:flex;min-height:0}
+#stage{flex:1;min-height:0;position:relative;overflow:hidden;cursor:grab;touch-action:none;min-width:0}#stage.drag{cursor:grabbing}
+#world{position:absolute;left:0;top:0;transform-origin:0 0}#world svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.hint{font-size:13px;padding:8px 0 0}.hint label{white-space:nowrap;margin-left:8px}.hint input{vertical-align:-2px}
+.zoom{position:absolute;right:12px;bottom:12px;display:flex;background:var(--panel);border:1px solid var(--line);border-radius:7px;overflow:hidden}.zoom button{min-width:34px;height:32px;padding:0 9px}.zoom button:hover{background:var(--bg)}
+.n{position:absolute;--c:var(--l0);background:color-mix(in srgb,var(--c) var(--tint),var(--node));border:1.5px solid var(--c);border-radius:5px;padding:7px 10px;cursor:pointer;transition:opacity .15s}
+.n b{font:600 13px/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:block}.n span{display:block;font-size:12px;color:var(--soft);line-height:1.35;margin-top:2px}
+.n.fn{background:var(--node);border-radius:17px;border-width:1px;padding:7px 14px}.n.file{border-style:dashed;background:var(--bg)}
+.n .into{font-size:12px;color:var(--c);padding:3px 0 0;text-decoration:underline;text-underline-offset:2px;font-weight:600}
+.n.sel{box-shadow:0 0 0 3px color-mix(in srgb,var(--c) 40%,transparent)}
+.dim{opacity:.17!important}
+.card{padding:0;background:var(--node);overflow:hidden}.card>b{padding:5px 9px;background:color-mix(in srgb,var(--c) 20%,var(--node))}.card>em{display:block;font-size:11.5px;color:var(--soft);padding:3px 9px 0;font-style:normal;line-height:1.3}
+.card ul{list-style:none;margin:0;padding:4px 0}.card li{padding:1px 9px;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;display:flex;justify-content:space-between;gap:6px}
+.card li small{white-space:nowrap;color:var(--soft);font-family:system-ui,sans-serif;font-size:11px}.card li.key{font-weight:650;color:var(--c)}
+.frame{position:absolute;--c:var(--l0);border:1px solid color-mix(in srgb,var(--c) 45%,transparent);border-radius:10px;background:color-mix(in srgb,var(--c) 5%,transparent)}
+.frame>button{position:absolute;left:10px;top:6px;padding:0;font-weight:650;color:var(--c);font-size:13.5px;white-space:nowrap}
+path.e{fill:none;stroke:var(--edge);stroke-width:1.4;transition:opacity .15s}path.lazy{stroke-dasharray:5 4}path.e.on{stroke-width:2.4}
+text.t{font-size:11.5px;fill:var(--soft);text-anchor:middle;paint-order:stroke;stroke:var(--bg);stroke-width:5px;stroke-linejoin:round}text.t.on{fill:var(--ink)}
+aside{width:340px;flex:none;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:14px 16px 24px;display:none}
+aside.open{display:block}aside h2{font:650 16px/1.3 ui-monospace,Menlo,Consolas,monospace;margin:0 28px 4px 0;overflow-wrap:anywhere}aside h3{font-size:12.5px;margin:16px 0 4px;color:var(--soft);font-weight:600}
+aside p{margin:6px 0}aside .where{font-size:12.5px;color:var(--soft)}aside a{color:var(--l1)}aside .x{position:sticky;float:right;top:0;font-size:20px;line-height:1;padding:2px 6px}
+aside .go{display:block;border:1px solid var(--ink);border-radius:6px;padding:6px 12px;margin:10px 0;font-weight:600}
+aside pre{background:var(--bg);padding:8px 10px;border-radius:6px;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0}
+aside dl{margin:0}aside dt{font:600 12.5px ui-monospace,Menlo,Consolas,monospace;margin-top:6px}aside dt small{font-weight:400;color:var(--soft)}aside dd{margin:0;font-size:12.5px;color:var(--soft)}
+aside .to{display:block;text-align:left;padding:3px 0;width:100%}aside .to:hover{text-decoration:underline}aside .to small{color:var(--soft)}
+.key-l{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--soft);padding:5px 0 8px}.key-l span{display:flex;align-items:center;gap:5px}.key-l i{width:16px;height:11px;border:1.5px solid var(--soft);border-radius:2px}.key-l i.fn{border-radius:6px;border-width:1px}.key-l i.file{border-style:dashed}.key-l i.c{border:0;width:9px;height:9px;border-radius:5px;background:var(--c)}
+.key-l .brk{width:1px;height:14px;border:0;background:var(--line);align-self:center}
+@media(max-width:820px){main{flex-direction:column}aside{width:auto;border-left:0;border-top:1px solid var(--line);max-height:46%}.top h1 span{display:none}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header><div class="top"><h1>crimm-core<span> architecture</span></h1><div class="find"><input id="q" type="search" placeholder="Find a class, function or field" aria-label="Find a class, function or field" autocomplete="off"><div id="hits"></div></div></div>
+<nav id="tabs" aria-label="Diagrams"></nav><div class="hint" id="hint"></div><div class="key-l" id="legend"></div></header>
+<main><div id="stage"><div id="world"></div><div class="zoom"><button id="zo" aria-label="Zoom out">−</button><button id="zf">Fit</button><button id="zi" aria-label="Zoom in">+</button></div></div><aside id="side" aria-live="polite"></aside></main>
+<script>
+const CODE=/*CODE*/null;
+const REPO="https://github.com/Truman-Xu/crimm-core/blob/"+CODE.commit+"/";
+const LAYERS=["Shared helpers","1 Files and chemistry","2 Structure","3 Topology","4 Preparation","5 Force field","6 Output"];
+
+/* Where each module stands in the module map: [layer, modules from left to right]. */
+const PLACES=[
+ [1,["cif","_native","components"]],
+ [2,["mmcif","structure","conformers"]],
+ [3,["topology","layout"]],
+ [4,["prepare","completion","rebuild","protonation","hydrogens","editing","decisions"]],
+ [5,["forcefield.system","forcefield.assign","forcefield.templates","forcefield.charmm_files"]],
+ [6,["adaptors.charmm","adaptors.openmm","adaptors.torch","adaptors.crimm","write","viewer"]],
+ [0,["columns","errors","geometry","elements"]],
+];
+
+/* A node: id, column, row, kind (data, fn, file), layer, name, a line about it, and
+   options: ref into the source, open: a sub-graph, text: more for the panel.
+   An edge: from, to, label, and options: via (column of a vertical lane), side (l or r). */
+const N=(id,c,r,kind,layer,name,sub,o={})=>({id,c,r,kind,layer,name,sub,...o});
+const V={};
+V.overview={title:"Overview",hint:"From a file to a simulation. Click a box for details; underlined links open a sub-graph.",nodes:[
+ N("file",1,0,"file",1,"entry.cif","mmCIF, gzip or not"),
+ N("read",1,1,"fn",2,"cc.read()","text to tables, then to a structure",{ref:"mmcif:read",open:"reading"}),
+ N("S",1,2,"data",2,"Structure","atoms, residues, chains as flat tables",{ref:"structure:Structure",open:"tables",text:"Holds everything in the file: all models, alternate locations and hydrogens. It is a value: every method returns a new one."}),
+ N("ops",0,2,"fn",2,".model() .assembly() .conformer() .select()","each returns another Structure",{ref:"structure:Structure.assembly",open:"reading",text:"Reduce or copy a structure. topology() needs one location for each atom, so conformer() comes before it if the entry has alternate locations."}),
+ N("ccd",2,1,"file",3,"ccd.npz","the bundled chemical dictionary of the wwPDB"),
+ N("L",2,2,"data",1,"ComponentLibrary","atoms and bonds of every residue type",{ref:"components:ComponentLibrary",open:"tables"}),
+ N("topo",1,3,"fn",3,"structure.topology()","bonds from chemistry",{ref:"topology:build_topology",open:"bonding"}),
+ N("T",1,4,"data",3,"Topology","bonds, breaks, missing atoms",{ref:"topology:Topology",open:"tables",text:"Contains the Structure it describes. Angles, dihedrals, molecules and segments are worked out when first asked for."}),
+ N("prep",1,5,"fn",4,"cc.prepare()","keeps the options; nothing is changed",{ref:"prepare:prepare",open:"preparing"}),
+ N("P",1,6,"data",4,"Plan","decisions you can read and change",{ref:"prepare:Plan",open:"preparing",text:"plan.decisions is a table with one row for each choice, and its reason."}),
+ N("choose",0,6,"fn",4,".choose() .mutate()","each returns another Plan",{ref:"prepare:Plan.choose",open:"preparing"}),
+ N("apply",1,7,"fn",4,"plan.apply()","places every atom",{ref:"prepare:Plan.apply",open:"preparing"}),
+ N("R",1,8,"data",3,"Topology","the same class, now complete",{ref:"topology:Topology",open:"tables",text:"The same class as before preparation, with a new Structure inside. Built atoms have serial 0; formal charges are in structure.atoms.charge."}),
+ N("zip",2,7,"file",5,"charmm36.zip","bundled files, or your own .str"),
+ N("F",2,8,"data",5,"ForceField","templates and parameters",{ref:"forcefield.system:ForceField",open:"typing"}),
+ N("write",0,8,"fn",6,"write_cif() write_pdb()","also take a Structure",{ref:"write:write_cif",open:"output"}),
+ N("assign",1,9,"fn",5,"forcefield.assign()","matches residues by their graph",{ref:"forcefield.system:ForceField.assign",open:"typing"}),
+ N("Y",1,10,"data",5,"System","types, charges, energy terms",{ref:"forcefield.system:System",open:"tables",text:"Contains the Topology, which contains the Structure. Independent of any simulation program."}),
+ N("view",0,10,"fn",6,"viewer.view()","also takes a Structure or Topology",{ref:"viewer:view",open:"output"}),
+ N("chm",0,11,"fn",6,"charmm.export()","PSF, CRD, RTF, PRM",{ref:"adaptors.charmm:export",open:"output"}),
+ N("omm",1,11,"fn",6,"to_openmm()","OpenMM objects",{ref:"adaptors.openmm:to_openmm",open:"output"}),
+ N("tor",2,11,"fn",6,"to_torch()","tensors; also takes a Topology",{ref:"adaptors.torch:to_torch",open:"output"}),
+],edges:[["file","read"],["read","S"],["S","ops","",{both:1}],["ccd","L"],["S","topo"],["L","topo"],["topo","T"],["T","prep"],["prep","P"],["P","choose","",{both:1}],["L","P","definitions for rebuilding",{via:2,side:"r"}],["P","apply"],["apply","R"],["zip","F"],["R","write"],["R","assign"],["F","assign"],["assign","Y"],["Y","view"],["Y","chm"],["Y","omm"],["Y","tor"]]};
+
+V.modules={title:"Modules",hint:"An arrow points to the module that is imported; dashed ones are imported inside a function. Select a module to see only its links.",modules:true};
+V.tables={title:"Data structures",hint:"Coloured columns hold row numbers of another table. Select a table to see what points to it.",tables:true};
+
+V.reading={title:"Reading",sub:1,hint:"mmcif.from_block() fills the tables in this order. Every guess is added to structure.issues.",nodes:[
+ N("file",2,0,"file",1,"entry.cif","path or open file"),
+ N("cif",2,1,"fn",1,"cif.read()","Rust parser, no interpretation",{ref:"cif:read"}),
+ N("block",2,2,"data",1,"Block","one table for each category, block[\"atom_site\"]",{text:"A Rust class (src/cif.rs). Text columns come out as integer codes and distinct values, which is what makes the next steps fast."}),
+ N("rows",1,3,"data",2,"_SiteRows","atom_site as integer codes",{ref:"mmcif:_SiteRows"}),
+ N("comp",3,3,"fn",1,"ComponentLibrary .from_blocks()","definitions in the file itself",{ref:"components:ComponentLibrary.from_blocks"}),
+ N("ent",2,4,"fn",2,"_read_entities()","what kind each entity is",{ref:"mmcif:_read_entities"}),
+ N("tab",1,5,"fn",2,"rows.tables()","Atoms, Residues, Chains, xyz",{ref:"mmcif:_SiteRows.tables"}),
+ N("num",2,6,"fn",2,"_number_polymers()","seq_id where the file has none",{ref:"mmcif:_number_polymers"}),
+ N("seq",3,5,"fn",2,"_read_sequences()","the deposited sequences",{ref:"mmcif:_read_sequences"}),
+ N("lnk",1,7,"fn",2,"_read_links()","struct_conn as atom rows",{ref:"mmcif:_read_links"}),
+ N("rest",3,7,"fn",2,"_read_assemblies()","also _read_cell() and _read_info()",{ref:"mmcif:_read_assemblies"}),
+ N("S",2,8,"data",2,"Structure","",{ref:"structure:Structure",open:"tables"}),
+ N("model",0.5,9,"fn",2,".model(0)","one model of an ensemble",{ref:"structure:Structure.model"}),
+ N("asm",1.5,9,"fn",2,".assembly(\"1\")","copies chains by symmetry, then concatenate()",{ref:"structure:Structure.assembly"}),
+ N("conf",2.5,9,"fn",2,".conformer()","one location for each atom, by select_conformer()",{ref:"conformers:select_conformer"}),
+ N("sel",3.5,9,"fn",2,".select() .mask() s[...]","keep some atoms",{ref:"structure:Structure.mask"}),
+ N("S2",2,10,"data",2,"Structure","a new one; the first is unchanged",{ref:"structure:Structure",open:"tables"}),
+],edges:[["file","cif"],["cif","block"],["block","rows","atom_site"],["block","comp","chem_comp"],["rows","ent"],["comp","ent"],["block","ent","entity"],["ent","tab"],["rows","tab"],["ent","seq"],["ent","num"],["tab","num","residues, chains"],["tab","lnk","atom rows"],["num","lnk"],["num","S"],["lnk","S"],["seq","S","",{via:2.55}],["block","rest","other categories",{via:3.6}],["rest","S"],["S","model"],["S","asm"],["S","conf"],["S","sel"],["model","S2"],["asm","S2"],["conf","S2"],["sel","S2"]]};
+
+V.bonding={title:"Bonding",sub:1,hint:"build_topology(). Bonds from five sources are merged; no force field is involved.",nodes:[
+ N("L",0,0,"data",1,"ComponentLibrary","first yours, then the CCD, then the file's own",{ref:"components:ComponentLibrary.gather",open:"tables"}),
+ N("S",2,0,"data",2,"Structure","one location for each atom",{ref:"structure:Structure",open:"tables",text:"With alternate locations the bonds would be ambiguous, so a StructureError asks for conformer() first."}),
+ N("lay",0.5,1,"fn",3,"lay_out()","match atoms to definitions by name",{ref:"layout:lay_out"}),
+ N("link",3,1,"fn",3,"_linked()","bonds and metal contacts the file states",{ref:"topology:_linked"}),
+ N("slots",0.5,2,"data",3,"Layout","one slot for each defined atom: its row, or -1",{ref:"layout:Layout"}),
+ N("cb",0,3,"fn",3,"_component_bonds()","inside residues",{ref:"topology:_component_bonds"}),
+ N("xh",1,3,"fn",3,"_extra_hydrogens()","hydrogens the definition lacks",{ref:"topology:_extra_hydrogens"}),
+ N("bb",2,3,"fn",3,"_backbone()","C-N and O3'-P between neighbours, by distance",{ref:"topology:_backbone"}),
+ N("ss",3,3,"fn",3,"_unstated_disulfides()","S-S found by distance",{ref:"topology:_unstated_disulfides"}),
+ N("merge",1.5,4,"fn",3,"Bonds.concatenate()","of a bond given twice the first stays",{ref:"columns:Columns.concatenate"}),
+ N("imp",1.5,5,"fn",3,"_without_impossible_links()","drop stated links that break valence",{ref:"topology:_without_impossible_links"}),
+ N("miss",0,6,"data",3,"Missing","heavy atoms not modelled",{ref:"topology:Missing"}),
+ N("bonds",1.5,6,"data",3,"Bonds","kind says which source: component, hydrogen, backbone, link, disulfide",{ref:"topology:Bonds"}),
+ N("breaks",2.5,6,"data",3,"Breaks","neighbours not bonded",{ref:"topology:Breaks"}),
+ N("con",3.5,6,"data",3,"contacts","metal coordination",{ref:"topology:Topology"}),
+ N("T",1.5,7,"data",3,"Topology","",{ref:"topology:Topology",open:"tables"}),
+ N("ang",0,8,"fn",3,".angles .dihedrals","paths in the bond graph (Rust)",{ref:"topology:Topology.angles"}),
+ N("mol",1,8,"fn",3,".molecules","connected atoms (Rust)",{ref:"topology:Topology.molecules"}),
+ N("seg",2,8,"fn",3,".segments","unbroken chain stretches",{ref:"topology:Topology.segments"}),
+ N("wo",3,8,"fn",4,".without()","leave residues out, by editing.remove()",{ref:"topology:Topology.without"}),
+],edges:[["L","lay"],["S","lay"],["S","link","links"],["lay","slots"],["slots","cb"],["slots","xh","unexpected"],["slots","miss","empty slots",{via:-0.62,side:"l"}],["S","bb"],["link","bb"],["link","ss"],["link","con","metals",{via:3.72}],["link","merge","",{via:2.5}],["cb","merge"],["xh","merge"],["bb","merge"],["ss","merge"],["bb","breaks"],["merge","imp"],["imp","bonds"],["miss","T"],["bonds","T"],["breaks","T"],["con","T"],["T","ang"],["T","mol"],["T","seg"],["T","wo"]]};
+
+V.preparing={title:"Preparing",sub:1,hint:"The work is done once, when decisions or apply() is first used, and kept in the plan.",nodes:[
+ N("T",1,0,"data",3,"Topology","as deposited",{ref:"topology:Topology",open:"tables"}),
+ N("prep",1,1,"fn",4,"cc.prepare()","pH, termini, breaks, pKa",{ref:"prepare:prepare"}),
+ N("P",1,2,"data",4,"Plan","options and your wishes",{ref:"prepare:Plan"}),
+ N("choose",0,2,"fn",4,".choose() .mutate()","another Plan with more wishes",{ref:"prepare:Plan.choose"}),
+ N("rec",2,3,"data",4,"Recorder","takes your wish, or else the default, and notes the reason",{ref:"decisions:Recorder",text:"Every stage asks the recorder to settle its choices. That is why one table can list and override them all."}),
+ N("rep",1,3,"fn",4,"_with_replacements()","MSE to MET, mutations; bonds are derived again",{ref:"prepare:_with_replacements"}),
+ N("heavy",1,4,"fn",4,"complete_heavy_atoms()","rebuilt side chains, chain ends, caps",{ref:"completion:complete_heavy_atoms"}),
+ N("reb",0,4,"fn",4,"rebuild.complete()","superpose ideal geometry, turn to the least crowded torsion",{ref:"rebuild:complete"}),
+ N("comp",1,5,"data",4,"Completed","topology with all heavy atoms, and where each residue came from",{ref:"completion:Completed"}),
+ N("prot",1,6,"fn",4,"protonate()","titratable groups found in the graph",{ref:"protonation:protonate"}),
+ N("state",1,7,"data",4,"Protonation","hydrogens and charge of each atom",{ref:"protonation:Protonation"}),
+ N("dec",2,7,"data",4,"Decisions","plan.decisions",{ref:"decisions:Decisions",open:"tables"}),
+ N("wh",1,8,"fn",4,"_with_hydrogens()","called by plan.apply()",{ref:"prepare:_with_hydrogens"}),
+ N("par",0,8,"data",4,"Parents","atoms that carry hydrogens, and their neighbours",{ref:"hydrogens:Parents"}),
+ N("place",0,9,"fn",4,"place_hydrogens()","positions from the heavy neighbours; passed on as an Addition",{ref:"hydrogens:place_hydrogens"}),
+ N("edit",1,9,"fn",4,"edit()","insert atoms and renumber, keeping the bonds",{ref:"editing:edit"}),
+ N("clash",2,9,"fn",4,"_count_clashes()","reported as an issue",{ref:"prepare:_count_clashes"}),
+ N("R",1,10,"data",3,"Topology","complete",{ref:"topology:Topology",open:"tables"}),
+],edges:[["T","prep"],["prep","P"],["P","choose","",{both:1}],["P","rep"],["P","rec","wishes"],["rep","heavy"],["reb","heavy"],["heavy","comp"],["comp","prot"],["prot","state"],["rep","rec"],["heavy","rec"],["prot","rec","",{up:1}],["rec","dec","finish()",{via:2.3}],["state","wh"],["comp","wh","",{via:1.53,side:"r"}],["wh","par"],["par","place"],["place","edit"],["wh","edit"],["edit","R"],["edit","clash"],["clash","R"]]};
+
+V.typing={title:"Typing",sub:1,hint:"Left: the force field is turned into graphs once. Right: each different residue is matched once.",nodes:[
+ N("zip",0,0,"file",5,"charmm36.zip","26 CHARMM files"),
+ N("str",1,0,"file",5,"ligand.str","your files, by ff.read()"),
+ N("T",3,0,"data",3,"Topology","complete",{ref:"topology:Topology",open:"tables"}),
+ N("files",0.5,1,"data",5,"CharmmFiles","syntax only",{ref:"forcefield.charmm_files:CharmmFiles"}),
+ N("view",3,1,"data",5,"_View","bonds in the form matching needs",{ref:"forcefield.assign:_View"}),
+ N("def",0.5,2,"data",5,"Definition","a RESI or PRES entry",{ref:"forcefield.charmm_files:Definition"}),
+ N("par",2,2,"data",5,"Parameters","constants by atom type",{ref:"forcefield.charmm_files:Parameters"}),
+ N("frag",3,2,"data",5,"_Fragment","one residue as a graph",{ref:"forcefield.assign:_Fragment",text:"Residues with the same signature share one match."}),
+ N("draft",0,3,"data",5,"Draft","a residue, or a cap cut out of a patch",{ref:"forcefield.templates:Draft"}),
+ N("chg",1,3,"data",5,"Change","a patch, or half of one",{ref:"forcefield.templates:Change"}),
+ N("cand",0.5,4,"fn",5,"library.candidates()","apply patches until the graph fits",{ref:"forcefield.templates:TemplateLibrary.candidates"}),
+ N("tmpl",0.5,5,"data",5,"Template","types, charges, impropers, CMAP",{ref:"forcefield.templates:Template"}),
+ N("match",3,5,"fn",5,"_match()","right hand, right neighbours, fewest patches",{ref:"forcefield.assign:_match"}),
+ N("asg",3,6,"data",5,"Assignment","one Match, or None, for each residue",{ref:"forcefield.assign:Assignment"}),
+ N("build",2,7,"fn",5,"_build()","put the system together",{ref:"forcefield.system:_build"}),
+ N("part",1,8,"data",5,"Particles","type, charge, mass, Lennard-Jones",{ref:"forcefield.system:Particles"}),
+ N("lnk",2,8,"fn",5,"_Links.terms()","impropers and CMAP across residues",{ref:"forcefield.system:_Links.terms"}),
+ N("look",3,8,"data",5,"_Lookup","constants for each combination of types",{ref:"forcefield.system:_Lookup"}),
+ N("Y",2,9,"data",5,"System","",{ref:"forcefield.system:System",open:"tables"}),
+],edges:[["zip","files"],["str","files"],["files","def"],["files","par"],["def","draft","RESI"],["def","chg","PRES"],["draft","cand"],["chg","cand"],["cand","tmpl"],["T","view"],["view","frag"],["frag","match"],["tmpl","match","",{both:1}],["match","asg"],["asg","build"],["par","build"],["build","part"],["build","lnk"],["build","look"],["lnk","look"],["part","Y"],["lnk","Y"],["look","Y"]]};
+
+V.output={title:"Output",sub:1,hint:"Each adaptor owns the limits and names of one program. A System with gaps is refused, not exported.",nodes:[
+ N("Y",0.5,0,"data",5,"System","",{ref:"forcefield.system:System",open:"tables"}),
+ N("T",2.5,0,"data",3,"Topology","",{ref:"topology:Topology",open:"tables"}),
+ N("S",3.5,0,"data",2,"Structure","",{ref:"structure:Structure",open:"tables"}),
+ N("req",0.5,1,"fn",5,".require_complete()","error if a type or parameter is missing",{ref:"forcefield.system:System.require_complete"}),
+ N("chm",0,2,"fn",6,"charmm.export()","write_psf, _crd, _rtf, _prm",{ref:"adaptors.charmm:export"}),
+ N("omm",1,2,"fn",6,"to_openmm()","forces built directly",{ref:"adaptors.openmm:to_openmm"}),
+ N("tor",2,2,"fn",6,"to_torch()","or graph_arrays() for NumPy",{ref:"adaptors.torch:graph_arrays"}),
+ N("wr",3,2,"fn",6,"write_cif() write_pdb()","links and charges are kept in mmCIF",{ref:"write:write_cif"}),
+ N("vw",4,2,"fn",6,"viewer.view()","for notebooks",{ref:"viewer:view"}),
+ N("crm",5,2,"fn",6,"to_crimm()","sequences, conformer and links",{ref:"adaptors.crimm:to_crimm"}),
+ N("f6",5,3,"file",6,"crimm","Structure, Model, Chain, ..."),
+ N("f1",0,3,"file",6,"CHARMM","system.psf .crd .rtf .prm and load.str"),
+ N("f2",1,3,"data",6,"OpenMMInput","topology, system, positions",{ref:"adaptors.openmm:OpenMMInput"}),
+ N("f3",2,3,"file",6,"PyTorch","dictionary of tensors"),
+ N("f4",3,3,"file",6,"entry.cif","reads back as the same topology"),
+ N("f5",4,3,"file",6,"py3Dmol","interactive 3D view"),
+],edges:[["Y","req"],["req","chm"],["req","omm"],["Y","tor","",{via:1.52}],["T","tor"],["T","wr"],["S","wr"],["Y","vw"],["T","vw"],["S","vw"],["chm","f1"],["omm","f2"],["tor","f3"],["wr","f4"],["vw","f5"],["T","crm"],["crm","f6"]]};
+
+/* Data structures. A card is a class, or loose arrays given as [name, note]. */
+const TABLES=[
+ {title:"ComponentLibrary",layer:1,ref:"components:ComponentLibrary",x:0,cards:["components:ComponentEntries","components:ComponentAtoms","components:ComponentBonds"]},
+ {title:"Plan",layer:4,ref:"prepare:Plan",x:0,cards:["decisions:Decisions"]},
+ {title:"Structure",layer:2,ref:"structure:Structure",x:1,cards:["structure:Entities","structure:Chains","structure:Residues","structure:Atoms",{name:"Structure arrays",id:"sa",fields:[["xyz","models × atoms × 3"]]},"structure:Links"]},
+ {title:"Structure, continued",layer:2,ref:"structure:Structure",x:2,cards:["structure:Sequences","structure:Assembly","structure:Info","structure:Cell"]},
+ {title:"Topology",layer:3,ref:"topology:Topology",x:2,cards:["topology:Bonds","topology:Breaks","topology:Missing",{name:"Topology arrays",id:"ta",fields:[["contacts","metal pairs"],["undefined","no definition"],["unexpected","not in definition"],["angles","n × 3"],["dihedrals","n × 4"],["molecules","one per atom"],["segments","one per residue"]]}]},
+ {title:"System",layer:5,ref:"forcefield.system:System",x:3,cards:["forcefield.system:Particles",{name:"System arrays",id:"ya",fields:[["template","one per residue"],["undefined","no template"],["maps","CMAP grids"],["pairs","NBFIX, by type"]]},"forcefield.system:BondTerms","forcefield.system:AngleTerms","forcefield.system:DihedralTerms","forcefield.system:ImproperTerms","forcefield.system:CmapTerms"]},
+];
+/* card.field, card it points to, how */
+const KEYS=[
+ ["Atoms.residue","Residues","row"],["Residues.chain","Chains","row"],["Chains.entity","Entities","row"],["Sequences.entity","Entities","row"],
+ ["Residues.name","ComponentEntries","by name, with library.find()"],["Links.a","Atoms","row"],["Links.b","Atoms","row"],["sa.xyz","Atoms","second axis is the atom row"],
+ ["Assembly.generators","Chains","by chain id"],
+ ["ComponentAtoms.component","ComponentEntries","row"],["ComponentBonds.component","ComponentEntries","row"],["ComponentBonds.a","ComponentAtoms","counted within the component"],["ComponentBonds.b","ComponentAtoms","counted within the component"],
+ ["Decisions.residue","Residues","row in the structure given to prepare()"],
+ ["Bonds.a","Atoms","row"],["Bonds.b","Atoms","row"],["Breaks.before","Residues","row"],["Breaks.after","Residues","row"],["Missing.residue","Residues","row"],
+ ["ta.contacts","Atoms","rows"],["ta.undefined","Residues","rows"],["ta.unexpected","Atoms","rows"],["ta.angles","Atoms","rows"],["ta.dihedrals","Atoms","rows"],["ta.molecules","Atoms","same order"],["ta.segments","Residues","same order"],
+ ["Particles.type","Atoms","same order: row i is atom i"],["ya.template","Residues","same order"],["ya.undefined","Residues","rows"],["ya.pairs","Particles","by type"],
+ ["BondTerms.atoms","Atoms","rows"],["AngleTerms.atoms","Atoms","rows"],["DihedralTerms.atoms","Atoms","rows"],["ImproperTerms.atoms","Atoms","rows"],["CmapTerms.atoms","Atoms","rows"],["CmapTerms.map","ya","row of maps"],
+];
+
+const $=s=>document.querySelector(s),world=$("#world"),stage=$("#stage"),side=$("#side");
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const svgEl=(t,a)=>{const e=document.createElementNS("http://www.w3.org/2000/svg",t);for(const k in a)e.setAttribute(k,a[k]);return e};
+const color=l=>`var(--l${l})`;
+let view,nodes,edges,svg,selected,T={x:0,y:0,k:1},size={w:0,h:0},base=false,fitted=true;
+
+function show(id,pick){
+ view=id;const v=V[id];world.textContent="";nodes=new Map;edges=[];selected=null;side.className="";side.textContent="";
+ svg=svgEl("svg",{});
+ const m=svgEl("marker",{id:"a",viewBox:"0 0 8 8",refX:7,refY:4,markerWidth:7,markerHeight:7,orient:"auto-start-reverse"});m.append(svgEl("path",{d:"M0 .8 7.5 4 0 7.2z",fill:"var(--edge)"}));const d=svgEl("defs",{});d.append(m);svg.append(d,svgEl("g",{id:"lines"}),svgEl("g",{id:"labels"}));world.append(svg);
+ v.modules?layModules():v.tables?layTables():layFlow(v);
+ $("#hint").textContent=v.hint;
+ if(v.modules){const l=el("label"),c=el("input");c.type="checkbox";c.checked=base;c.onchange=()=>{base=c.checked;show(id)};l.append(c," Show imports of the shared helpers");$("#hint").append(l)}
+ document.querySelectorAll("nav button").forEach(b=>{const on=b.dataset.v===id;b.setAttribute("aria-current",on);if(on)b.scrollIntoView({block:"nearest",inline:"nearest"})});
+ if(location.hash.slice(1)!==id)history.pushState(null,"","#"+id);
+ fit();if(pick&&nodes.has(pick)){select(pick);center(pick)}
+}
+function put(n,box){nodes.set(n.id,{...n,box});box.tabIndex=0;box.setAttribute("role","button");box.onclick=e=>{if(!moved){e.stopPropagation();select(n.id)}};box.onkeydown=e=>{if(e.target===box&&(e.key==="Enter"||e.key===" ")){e.preventDefault();select(n.id)}};
+ box.onmouseenter=()=>{if(!selected)light(n.id)};box.onmouseleave=()=>{if(!selected)light(null)};world.append(box)}
+function flowBox(n,w){const b=el("div","n "+n.kind);b.style.setProperty("--c",color(n.layer));b.style.width=w+"px";const t=el("b");(n.name.includes(" ")?[n.name]:n.name.split(/(?<=[a-z]_)/)).forEach((p,i)=>{if(i)t.append(el("wbr"));t.append(p)});b.append(t);if(n.sub)b.append(el("span","",n.sub));
+ if(n.open&&n.open!==view){const g=el("button","into",n.open==="tables"?"Tables":"Open "+V[n.open].title.toLowerCase());g.onclick=e=>{e.stopPropagation();if(!moved)show(n.open)};b.append(g)}return b}
+function measure(){for(const n of nodes.values()){n.w=n.box.offsetWidth;n.h=n.box.offsetHeight}}
+function move(n,x,y){n.x=x;n.y=y;n.box.style.left=x+"px";n.box.style.top=y+"px"}
+function bounds(){let w=0,h=0;for(const n of nodes.values()){w=Math.max(w,n.x+n.w);h=Math.max(h,n.y+n.h)}size={w:w+24,h:h+24}}
+
+function layFlow(v){
+ const W=196,GX=34,GY=42;for(const n of v.nodes)put(n,flowBox(n,W));measure();
+ const low=Math.min(...v.nodes.map(n=>n.c),...v.edges.map(e=>e[3]?.via??9));
+ const tall=[];for(const n of nodes.values())tall[n.r]=Math.max(tall[n.r]||0,n.h);
+ const X=c=>(c-Math.min(low,0))*(W+GX)+24,Y=[24];tall.forEach((h,i)=>Y[i+1]=Y[i]+h+GY);
+ for(const n of nodes.values())move(n,X(n.c),Y[n.r]+(tall[n.r]-n.h)/2);bounds();
+ for(const[a,b,label,o={}]of v.edges)edges.push({a,b,label,o,A:nodes.get(a),B:nodes.get(b)});
+ const ports={};const port=(id,s,e,other)=>(ports[id+s]??=[]).push({e,other});
+ for(const e of edges){const{A,B,o}=e;
+  if(o.side){e.s=o.from||"b";e.t=o.side}else if(A.r===B.r){e.s=A.c<B.c?"r":"l";e.t=A.c<B.c?"l":"r"}else if(A.r<B.r){e.s="b";e.t="t"}else{e.s=A.c<B.c?"r":"l";e.t="b"}
+  if(o.side&&e.a!=="L")e.s=o.side;
+  const mid=n=>n.x+n.w/2;port(e.a,e.s,e,o.via!=null?X(o.via)+W/2:mid(B));port(e.b,e.t,e,mid(A))}
+ const at={};for(const k in ports){const s=k.slice(-1),n=nodes.get(k.slice(0,-1)),L=ports[k].sort((p,q)=>p.other-q.other);
+  L.forEach((p,i)=>{const f=(i+1)/(L.length+1);const q=s==="b"?[n.x+n.w*f,n.y+n.h]:s==="t"?[n.x+n.w*f,n.y]:[s==="r"?n.x+n.w:n.x,n.y+n.h*f];(at[edges.indexOf(p.e)]??={})[k===p.e.a+p.e.s?"p":"q"]=q})}
+ edges.forEach((e,i)=>{const{p,q}=at[i],o=e.o;let d,mx,my;
+  if(o.via!=null){const x=X(o.via)+W/2;const down=e.s==="b"?`C${p[0]} ${p[1]+26} ${x} ${p[1]+10} ${x} ${p[1]+40}`:`C${p[0]+(x-p[0])*.7} ${p[1]} ${x} ${p[1]} ${x} ${p[1]+34}`;
+   const end=e.t==="t"?`V${q[1]-40}C${x} ${q[1]-12} ${q[0]} ${q[1]-26} ${q[0]} ${q[1]}`:`V${q[1]-34}C${x} ${q[1]} ${x} ${q[1]} ${q[0]} ${q[1]}`;d=`M${p}${down}${end}`;mx=x;my=(p[1]+q[1])/2}
+  else if(e.s==="b"&&e.t==="t"){const h=Math.max(24,(q[1]-p[1])*.45);d=`M${p}C${p[0]} ${p[1]+h} ${q[0]} ${q[1]-h} ${q}`;mx=(p[0]+q[0])/2;my=(p[1]+q[1])/2}
+  else if(e.t==="b"){d=`M${p}C${q[0]} ${p[1]} ${q[0]} ${p[1]} ${q}`;mx=(p[0]+q[0])/2;my=(p[1]+q[1])/2}
+  else{const h=(q[0]-p[0])*.45;d=`M${p}C${p[0]+h} ${p[1]} ${q[0]-h} ${q[1]} ${q}`;mx=(p[0]+q[0])/2;my=(p[1]+q[1])/2-7}
+  drawEdge(e,d,mx,my)});
+}
+function drawEdge(e,d,mx,my,c){e.el=svgEl("path",{class:"e"+(e.o?.lazy?" lazy":""),d,"marker-end":"url(#a)"});if(e.o?.both)e.el.setAttribute("marker-start","url(#a)");if(c)e.el.style.stroke=c;svg.querySelector("#lines").append(e.el);if(e.label&&mx!=null){e.tx=svgEl("text",{class:"t",x:mx,y:my+4});e.tx.textContent=e.label;svg.querySelector("#labels").append(e.tx)}}
+
+function layModules(){
+ const W=150,GX=16,wide=7*W+6*GX;let y=20;
+ for(const[layer,names]of PLACES){
+  const f=el("div","frame");f.style.setProperty("--c",color(layer));world.append(f);const t=el("button","",LAYERS[layer].replace(/^(\d) /,"Layer $1: "));t.tabIndex=-1;t.style.cursor="default";f.append(t);
+  const row=[];for(const m of names){const M=CODE.modules[m],n={id:m,kind:"data",layer,name:m.replace("forcefield.","").replace("adaptors.",""),sub:M.lines+(m==="_native"?" lines of Rust":" lines"),module:m,row:y};const b=flowBox(n,W);put(n,b);row.push(nodes.get(m))}
+  measure();const h=Math.max(...row.map(n=>n.h)),gap=Math.min(70,(wide-names.length*W)/Math.max(1,names.length-1)),x0=24+(wide-names.length*W-gap*(names.length-1))/2;
+  row.forEach((n,i)=>{move(n,x0+i*(W+gap),y+30);n.i=i;n.layerRow=y});Object.assign(f.style,{left:"8px",top:y+"px",width:wide+32+"px",height:h+42+"px"});y+=h+42+46}
+ bounds();size.w=wide+48;
+ const out={},inn={};const list=[];
+ for(const[,names]of PLACES)for(const m of names)for(const i of CODE.modules[m].imports){const to=i.to==="forcefield"?"forcefield.system":i.to;if(!nodes.has(to))continue;const B=nodes.get(to);if(B.layer===0&&!base)continue;list.push({a:m,b:to,label:i.names.join(", "),quiet:true,o:{lazy:i.lazy},A:nodes.get(m),B})}
+ for(const e of list){const{A,B}=e;const same=A.y===B.y;e.s=same?"b":A.y<B.y?"b":"t";e.t=same?"b":A.y<B.y?"t":"b";(out[e.a+e.s]??=[]).push([e,B.x]);(out[e.b+e.t]??=[]).push([e,A.x])}
+ const pos=(id,s,e)=>{const n=nodes.get(id),L=out[id+s].sort((p,q)=>p[1]-q[1]),i=L.findIndex(p=>p[0]===e);return[n.x+n.w*(i+1)/(L.length+1),s==="b"?n.y+n.h:n.y]};
+ for(const e of list){const p=pos(e.a,e.s,e),q=pos(e.b,e.t,e);let d;if(e.s===e.t){const h=20+Math.min(38,Math.abs(q[0]-p[0])*.06);d=`M${p}C${p[0]} ${p[1]+h} ${q[0]} ${q[1]+h} ${q}`}else{const h=(q[1]-p[1])*.5;d=`M${p}C${p[0]} ${p[1]+h} ${q[0]} ${q[1]-h} ${q}`}
+  e.o.same=e.s===e.t;edges.push(e);drawEdge(e,d,null,null,`color-mix(in srgb,${color(e.A.layer)} 75%,transparent)`)}
+}
+
+function layTables(){
+ const W=230,GX=88,Y={};const keyed=new Map(KEYS.map(k=>[k[0],k]));
+ for(const g of TABLES){
+  const x=24+g.x*(W+GX),top=Y[g.x]??20;let y=top+34;const f=el("div","frame");f.style.setProperty("--c",color(g.layer));world.append(f);
+  const t=el("button","",g.title);t.onclick=e=>{e.stopPropagation();if(!moved)panel({name:g.title,ref:g.ref,layer:g.layer})};f.append(t);
+  for(const c of g.cards){const own=typeof c!=="string",name=own?c.name:c.split(":")[1],id=own?c.id:name;
+   const F=own?c.fields.map(([name,note])=>({name,note,type:"np.ndarray"})):CODE.items[c].fields;
+   const b=el("div","n card");b.style.setProperty("--c",color(g.layer));b.style.width=W+"px";b.append(el("b","",name));const u=el("ul");b.append(u);const rows={};
+   for(const q of F){const li=el("li","",q.name),k=keyed.get(id+"."+q.name);if(k){li.className="key";li.append(el("small","","→ "+(nodesName(k[1]))))}else if(own)li.append(el("small","",q.note));u.append(li);rows[q.name]=li}
+   const n={id,kind:"data",layer:g.layer,name,ref:own?null:c,fields:F,rows,parent:g.title,text:own?"Plain arrays held by "+g.title+", outside any table.":""};put(n,b);const m=nodes.get(id);m.w=b.offsetWidth;m.h=b.offsetHeight;move(m,x,y);y+=m.h+14}
+  Object.assign(f.style,{left:x-12+"px",top:top+"px",width:W+24+"px",height:y-top+"px"});Y[g.x]=y+22}
+ bounds();size.w+=44;
+ for(const[from,to,how]of KEYS){const[a,field]=from.split("."),A=nodes.get(a),B=nodes.get(to),li=A.rows[field];const y1=A.y+li.offsetTop+li.offsetHeight/2+1;let d;
+  const y2=B.y+15;if(A.x===B.x){const r=A.layer===2||a==="ya"||a[0]==="C";const x=A.x+A.w,h=20+Math.min(44,Math.abs(y2-y1)*.12);d=`M${x} ${y1}C${x+h} ${y1} ${x+h} ${y2} ${x} ${y2}`}
+  else{const right=B.x>A.x,x1=right?A.x+A.w:A.x,x2=right?B.x:B.x+B.w,h=(x2-x1)*.5;d=`M${x1} ${y1}C${x1+h} ${y1} ${x2-h} ${y2} ${x2} ${y2}`}
+  const e={a,b:to,label:field+": "+how,quiet:true,o:{},A,B};edges.push(e);drawEdge(e,d,null,null,`color-mix(in srgb,${color(A.layer)} 60%,transparent)`)}
+}
+const nodesName=id=>({sa:"Structure arrays",ta:"Topology arrays",ya:"System.maps"}[id]||id);
+
+function light(id){const near=new Set([id]);for(const e of edges){const on=id&&(e.a===id||e.b===id);if(on){near.add(e.a);near.add(e.b)}e.el.classList.toggle("on",!!on);e.el.classList.toggle("dim",!!id&&!on);e.tx?.classList.toggle("on",!!on);e.tx?.classList.toggle("dim",!!id&&!on)}
+ for(const n of nodes.values())n.box.classList.toggle("dim",!!id&&!near.has(n.id))}
+function select(id){if(selected)nodes.get(selected).box.classList.remove("sel");selected=id;light(id);if(id){const n=nodes.get(id);n.box.classList.add("sel");panel(n)}else{side.className="";side.textContent=""}}
+function panel(n){
+ side.textContent="";side.className="open";side.scrollTop=0;const x=el("button","x","×");x.setAttribute("aria-label","Close details");x.onclick=()=>select(null);side.append(x,el("h2","",n.module||n.name));
+ const it=n.ref?CODE.items[n.ref]:n.module?CODE.modules[n.module]:null;
+ if(it){const p=el("p","where"),a=el("a","",it.file.replace("python/crimm_core/","")+(it.line?":"+it.line:""));a.href=REPO+it.file+(it.line?"#L"+it.line:"");a.target="_blank";a.rel="noopener";p.append(LAYERS[n.layer].replace(/^(\d) /,"Layer $1, ")+" · ",a);side.append(p)}
+ else side.append(el("p","where",LAYERS[n.layer].replace(/^(\d) /,"Layer $1, ")));
+ if(it?.doc)side.append(el("p","",it.doc));else if(n.sub)side.append(el("p","",n.sub));if(n.text)side.append(el("p","",n.text));
+ if(n.open&&n.open!==view){const g=el("button","go",n.open==="tables"?"Show in the data structures":"Open sub-graph: "+V[n.open].title);g.onclick=()=>show(n.open);side.append(g)}
+ if(it?.signature)side.append(el("pre","mono",n.ref.split(":")[1]+it.signature));
+ const F=n.fields||it?.fields;if(F?.length){side.append(el("h3","","Fields"));const d=el("dl");for(const f of F){const t=el("dt","",f.name+" ");if(f.type!=="np.ndarray")t.append(el("small","",f.type));d.append(t);const k=KEYS.find(k=>k[0]===n.id+"."+f.name);const note=[f.note,k&&!(f.note||"").includes("row of")?"→ "+nodesName(k[1])+", "+k[2]:""].filter(Boolean).join("; ");if(note)d.append(el("dd","",note))}side.append(d)}
+ if(it?.methods?.length){side.append(el("h3","","Methods and derived values"));side.append(el("p","mono",it.methods.join(", ")))}
+ if(it?.public?.length){side.append(el("h3","","Public names"));side.append(el("p","mono",it.public.join(", ")))}
+ if(n.id&&nodes.has(n.id)){const links=(title,L,k)=>{if(!L.length)return;side.append(el("h3","",title));for(const e of L){const b=el("button","to",nodes.get(e[k]).name+" ");if(e.label)b.append(el("small","",e.label));b.onclick=()=>{select(e[k]);center(e[k])};side.append(b)}};
+  const O=edges.filter(e=>e.a===n.id),I=edges.filter(e=>e.b===n.id),v=V[view];links(v.modules?"Imports":v.tables?"Points to":"Leads to",O,"b");links(v.modules?"Imported by":v.tables?"Pointed to by":"Comes from",I,"a")}
+}
+/* pan and zoom */
+const paint=()=>world.style.transform=`translate(${T.x}px,${T.y}px) scale(${T.k})`;
+function fit(){const w=stage.clientWidth,h=stage.clientHeight,a=Math.min(w/size.w,1.15),b=Math.min(a,h/size.h);T.k=b>=.72?b:Math.max(a>.72?Math.min(a,1):a,.42);T.x=Math.max((w-size.w*T.k)/2,0);T.y=0;fitted=true;paint()}
+function center(id){const n=nodes.get(id);T.x=stage.clientWidth/2-(n.x+n.w/2)*T.k;T.y=stage.clientHeight/2-(n.y+Math.min(n.h,300)/2)*T.k;fitted=false;paint()}
+function zoom(f,x=stage.clientWidth/2,y=stage.clientHeight/2){const k=Math.min(2.5,Math.max(.25,T.k*f));T.x=x-(x-T.x)*k/T.k;T.y=y-(y-T.y)*k/T.k;T.k=k;fitted=false;paint()}
+let moved=false;const P=new Map;
+stage.addEventListener("pointerdown",e=>{if(e.target.closest(".zoom"))return;P.set(e.pointerId,[e.clientX,e.clientY]);if(P.size===1)moved=false});
+addEventListener("pointermove",e=>{if(!P.has(e.pointerId))return;const o=P.get(e.pointerId),dx=e.clientX-o[0],dy=e.clientY-o[1];if(P.size===1){if(!moved&&Math.hypot(dx,dy)<5)return;moved=true;stage.classList.add("drag");T.x+=dx;T.y+=dy;fitted=false;paint()}
+ else{const[q]=[...P].filter(p=>p[0]!==e.pointerId).map(p=>p[1]),r=stage.getBoundingClientRect(),a=Math.hypot(o[0]-q[0],o[1]-q[1]),b=Math.hypot(e.clientX-q[0],e.clientY-q[1]);moved=true;zoom(b/(a||1),q[0]-r.left,q[1]-r.top)}P.set(e.pointerId,[e.clientX,e.clientY])});
+for(const t of["pointerup","pointercancel"])addEventListener(t,e=>{P.delete(e.pointerId);stage.classList.remove("drag");setTimeout(()=>{if(!P.size)moved=false})});
+stage.addEventListener("click",e=>{if(!moved&&!e.target.closest(".n,.zoom,.frame>button"))select(null)});
+stage.addEventListener("wheel",e=>{e.preventDefault();const r=stage.getBoundingClientRect();if(e.ctrlKey||e.metaKey)zoom(Math.exp(-e.deltaY*.01),e.clientX-r.left,e.clientY-r.top);else{T.x-=e.deltaX;T.y-=e.deltaY;fitted=false;paint()}},{passive:false});
+$("#zi").onclick=()=>zoom(1.25);$("#zo").onclick=()=>zoom(.8);$("#zf").onclick=fit;
+addEventListener("keydown",e=>{if(e.key==="Escape"){$("#hits").style.display="none";select(null)}});
+/* tabs, legend, search */
+let split=false;for(const id in V){if(V[id].sub&&!split){$("#tabs").append(el("i"));split=true}const b=el("button","",V[id].title);b.dataset.v=id;b.onclick=()=>show(id);$("#tabs").append(b)}
+const key=(c,t,l)=>{const s=el("span"),i=el("i",c);if(l!=null)i.style.setProperty("--c",color(l));s.append(i,t);$("#legend").append(s)};
+key("","data");key("fn","function");key("file","file or program");$("#legend").append(el("i","brk"));LAYERS.slice(1).forEach((t,i)=>key("c",t,i+1));key("c",LAYERS[0],0);
+const INDEX=[];
+for(const id in V)for(const n of V[id].nodes||[])if(n.kind!=="file")INDEX.push({t:n.name,s:V[id].title+" · "+(n.sub||""),v:id,n:n.id,x:(n.ref||"")});
+for(const m in CODE.modules)if(PLACES.some(p=>p[1].includes(m)))INDEX.push({t:m,s:"Module · "+CODE.modules[m].public.join(", "),v:"modules",n:m,x:CODE.modules[m].public.join(" ")});
+for(const g of TABLES)for(const c of g.cards){const own=typeof c!=="string",name=own?c.name:c.split(":")[1],F=own?c.fields.map(f=>f[0]):CODE.items[c].fields.map(f=>f.name);INDEX.push({t:name,s:g.title+" table · "+F.join(", "),v:"tables",n:own?c.id:name,x:F.join(" ")})}
+$("#q").oninput=()=>{const q=$("#q").value.trim().toLowerCase(),H=$("#hits");H.textContent="";if(!q){H.style.display="none";return}
+ const L=INDEX.map(i=>[i,i.t.toLowerCase().startsWith(q)?3:i.t.toLowerCase().includes(q)?2:i.x.toLowerCase().includes(q)?1:0]).filter(p=>p[1]).sort((a,b)=>b[1]-a[1]).slice(0,14);
+ for(const[i]of L){const b=el("button","",i.t);b.append(el("small","",i.s.slice(0,90)));b.onclick=()=>{H.style.display="none";show(i.v,i.n)};H.append(b)}
+ if(!L.length)H.append(el("button","","No match. Search looks at names, not descriptions."));H.style.display="block"};
+$("#q").onkeydown=e=>{if(e.key==="Enter")$("#hits button")?.click()};
+document.addEventListener("click",e=>{if(!e.target.closest(".find"))$("#hits").style.display="none"});
+addEventListener("popstate",()=>show(V[location.hash.slice(1)]?location.hash.slice(1):"overview"));
+let last=0;new ResizeObserver(()=>{const w=stage.clientWidth;if(Math.abs(w-last)>1&&fitted)fit();last=w}).observe(stage);
+show(V[location.hash.slice(1)]?location.hash.slice(1):"overview");
+</script></body></html>

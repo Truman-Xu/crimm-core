@@ -5,14 +5,17 @@ adaptors. The evidence behind each decision is in [SURVEY.md](SURVEY.md).
 
 | Layer | Module | Question it answers |
 | --- | --- | --- |
-| 1. CIF | `cif` (Rust) | What does the file say? |
+| 1. Files and chemistry | `cif` (Rust), `components` | What does the file say, and what is each residue? |
 | 2. Structure | `mmcif`, `structure`, `conformers` | Which atoms, where, in what hierarchy? |
-| 3. Topology | `components`, `topology` | What is bonded, what is missing, where is it broken? |
+| 3. Topology | `topology` | What is bonded, what is missing, where is it broken? |
 | 4. Preparation | `prepare` | Which protonation, termini, rebuilt atoms? |
 | 5. Force field | `forcefield` | Which atom types, charges, parameters? |
-| 6. Adaptors | `adaptors.charmm`, `.openmm`, `.torch` | How does another program want it? |
+| 6. Adaptors | `adaptors.charmm`, `.crimm`, `.openmm`, `.torch` | How does another program want it? |
 
-Each layer uses only those above it. Nothing in layers 1 to 4 knows a force field.
+A module imports only from its own layer and those above it. Shortcuts such as
+`structure.topology()` reach further down, and import inside the method. Nothing in layers 1 to 4
+knows a force field. [architecture.html](architecture.html) is a chart of all modules and tables;
+download it and open it in a browser.
 
 ## Principles
 
@@ -125,6 +128,8 @@ that program's limits and conventions.
 - `charmm.export` writes PSF, CRD, and a topology and parameter file with exactly what the system
   uses, so the result does not depend on the order in which force-field files are read. Segment
   ids come from `segments`.
+- `crimm.to_crimm` gives crimm's own objects. crimm derives bonded terms from CHARMM's definitions
+  itself, so it gets the sequences, assembly, conformer and links, not our angles and dihedrals.
 - `openmm.to_openmm` builds the `System` directly, including pair corrections (NBFIX).
 - `torch.to_torch` gives a graph as tensors; `graph_arrays` the same without PyTorch.
 - `write_cif` keeps links and charges, so that a prepared structure survives being saved.
@@ -178,8 +183,8 @@ crimm-core is a separate repository because it needs Python 3.11 and a compiled 
 because crimm's rules about old import paths would work against a new data model. crimm can
 adopt it in steps, each useful alone:
 
-1. crimm depends on crimm-core and offers `to_crimm(structure)`, so the current pipeline gets
-   the new reader and its assemblies.
+1. crimm depends on crimm-core and reads files with it through `adaptors.crimm.to_crimm`, so the
+   current pipeline gets the new reader and its assemblies.
 2. Topology generation is replaced by layers 4 and 5, and the PSF and CRD writers by the CHARMM
    adaptor.
 3. Loop building, solvation and visualisation move to the new `Structure`.
