@@ -163,6 +163,8 @@ that program's limits and conventions.
 - **Mirrored CMAP** terms cannot be expressed in a PSF; the direct OpenMM route has them.
 - **Hydrogen positions** of hydroxyls and waters are reasonable, not optimized: minimize before
   dynamics.
+- **Alternatives in different molecules**: two sugars or ligands that share a site as separate
+  molecules, such as the anomers in 5J6Y, are both kept by `conformer()` and then overlap.
 - **Solvation** and building of long missing loops are not part of this package yet.
 
 ## Choices worth knowing
@@ -172,7 +174,7 @@ that program's limits and conventions.
 - **Not gemmi.** gemmi is excellent and is the reference in our tests. Its data model is a
   tree of objects, so using it would mean converting every atom, and its chemistry comes from
   a separate monomer library.
-- **The CCD is bundled** (9 MB, every component), and so are the CHARMM36 files (1 MB), so
+- **The CCD is bundled** (21 MB with ideal coordinates, every component), and so are the CHARMM36 files (1 MB), so
   results need no network and do not change between runs. `tools/build_ccd.py` and
   `tools/build_charmm36.py` refresh them.
 - **No CHARMM names** in layers 1 to 4.

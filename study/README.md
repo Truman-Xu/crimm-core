@@ -11,8 +11,8 @@ evidence.
 | --- | --- |
 | 1. Entries and pass criteria, fixed before any result | done |
 | 2. Bridge from crimm-core to crimm | done |
-| *Checkpoint: the owner reviews* | **now** |
-| 3. Loop builders, on hidden known loops and on real gaps | |
+| *Checkpoint: the owner reviews* | passed |
+| 3. Loop builders, on hidden known loops and on real gaps | done |
 | 4. Both routes into CHARMM | |
 | *Checkpoint* | |
 | 5. Procedures: scripts first, then names for the steps that recur | |
@@ -97,3 +97,77 @@ coordinates, first alternate location) and lets crimm generate topology from bot
 Differences expected and accepted: crimm-core lists peptide bonds to modified residues as backbone,
 not as links; it keeps metal contacts to water, which crimm skips; components for which the CCD
 gives no parent residue are X in the one-letter sequence (5 entries).
+
+## Step 3. Loop builders
+
+`select_loops.py` chose 180 hidden loops of 2 to 20 residues, one per protein, and the 224 real gaps
+of the same entries. `build_loops.py` builds them with crimm, `score_loops.py` puts them into the
+structure, minimizes with CHARMM36 in OpenMM and applies the criteria, and `report_loops.py` makes
+the tables.
+
+Methods: `homology` is crimm's default, other entries of the same protein. `relatives` is the same
+from 30% identity without that protein. `backbone` is a prototype: relatives whose sequence differs
+in the gap, without side chains. `alphafold` is the AlphaFold database, whose models were trained on
+the PDB. `arc` is crimm's geometric arc.
+
+Loops that are closed, free and plausible, out of all that were asked for. *Plain* is one
+minimization; *guarded* first holds peptides trans and residues L, then lets go.
+
+| Method | Hidden: built | as built | plain | guarded | Gaps: built | as built | plain | guarded |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| deposited (control) | 180 | 172 | 170 | 171 | | | | |
+| homology | 155 | 94 | 139 | 140 | 113 | 1 | 57 | 93 |
+| alphafold | 154 | 48 | 137 | 146 | 192 | 0 | 81 | 165 |
+| relatives | 53 | 17 | 49 | 50 | 34 | 0 | 14 | 28 |
+| backbone | 150 | 38 | 102 | 120 | 149 | 0 | 39 | 95 |
+| arc | 178 | 47 | 101 | 137 | 219 | 49 | 144 | 190 |
+
+**1. Passing these checks does not make a loop right.** Of the hidden loops that pass all three
+after guarded minimization, this many are more than 2 A (backbone RMSD) from the crystal:
+
+| deposited | homology | alphafold | relatives | backbone | arc |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 of 171 | 5 of 140 | 16 of 146 | 4 of 50 | 23 of 120 | 104 of 137 |
+
+An arc of 9 to 12 residues is typically 8.5 A off. An arc closes a chain; it does not predict one.
+
+**2. How well the template fits around the gap predicts the error.** For copied loops that pass
+(all four template methods together, so one loop can count more than once):
+
+| Local RMSD, A | Loops | over 2 A | Median RMSD |
+| --- | ---: | ---: | ---: |
+| below 0.3 | 259 | 2 | 0.32 |
+| 0.3-0.6 | 111 | 9 | 0.54 |
+| 0.6-1 | 42 | 10 | 1.21 |
+| 1-2 | 23 | 10 | 1.88 |
+| over 2 | 21 | 17 | 3.36 |
+
+**3. Copied loops need closing.** In real gaps 1 of 113 homology loops and 3 of 192 AlphaFold loops
+fit at both ends as built. The crystal lacks these residues because they move, so its ends differ
+from the template's.
+
+**4. Plain minimization closes a loop by damaging it.** Of 182 AlphaFold loops in real gaps, it left
+68 with a twisted peptide and 46 with a cis peptide; guarded, 12 and 4. D residues are not
+solved: 8 of 182 guarded, against 6 plain.
+
+**5. Trying the methods in order** (homology, AlphaFold, backbone, arc) leaves 16 of 224 real gaps
+without a loop that passes, against 47 with plain minimization. 18 of the rest are arcs only.
+
+**6. A crash on one template or file stops crimm for every gap of the chain.** In 205 cases (a loop
+and a method) crimm crashed; skipping the cause gave a loop in 91. The confirmed causes are crimm
+issues 227 to 229; 230 is about overlapping ends that are not reported.
+
+### What to keep in mind
+
+- Hidden loops are ordered in the crystal, so they are easier than real gaps, for which there is no
+  truth to compare with.
+- Three details of the criteria were settled **after** the first results, because deposited loops
+  failed: N and O may be as close as 2.2 A (hydrogen bonds), contacts to metals are not clashes,
+  and a cis peptide copied from the template is allowed. The 100 unseen entries will test them.
+- The loops not minimized, 8 of 180 among the deposited ones, count as failed.
+
+### What follows for the design
+
+- A loop is reported with its source and local RMSD, not only as built.
+- Copying, closing and checking are one step for the user, with guarded minimization inside.
+- An arc is a last resort and is marked as a guess.
