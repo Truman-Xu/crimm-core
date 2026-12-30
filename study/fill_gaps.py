@@ -70,12 +70,15 @@ def candidates(directory: Path, entry: str) -> list[dict]:
 
 
 def fill(
-    s: cc.Structure, built: list[dict], longest_guess: int = LONGEST_GUESS
+    s: cc.Structure, built: list[dict], longest_guess: int = LONGEST_GUESS, wanted=None
 ) -> tuple[cc.Structure, list[Gap]]:
     """Waters do not stand in the way of a loop; those inside one are left out, as an issue.
-    A gap for which there is no template and that is longer than `longest_guess` stays."""
+    A gap for which there is no template and that is longer than `longest_guess` stays. `wanted`
+    tells which gaps to fill, all by default."""
     report = []
     for loop in gaps_of(s):
+        if wanted and not wanted(loop):
+            continue
         gap = Gap(loop["chain"], loop["start"], loop["end"])
         try:
             found = [(ends_apart(s, loop, x[-1]), *x) for x in offers(s, loop, built, report)]
