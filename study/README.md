@@ -318,3 +318,47 @@ source and the trust of the original. The 93 entries with gaps have 383:
 - The first run stopped at two entries (5 gaps, not in its column) with incomplete residues next to
   a gap. Now only that gap stays.
 - These limits were chosen on the hidden loops of the same entries. The unseen entries will test them.
+
+### What stops a workflow
+
+`review.py` gives each finding a level that depends on the task: `note`, `warning`, `decision`
+(stops unless a procedure was chosen) or `stop` (no procedure makes it right). For docking it also
+depends on the distance to the ligand. An issue without a rule needs a decision. Everything is in
+`review.json`, with what was chosen; if anything is open, no input is written.
+
+| Finding | MD | Docking, near the site | elsewhere | Dataset | Procedures |
+| --- | --- | --- | --- | --- | --- |
+| missing loop | decision | decision (12 A) | note | note | `cap`, `arc` |
+| loop from a doubtful template | decision | decision | note | - | `accept`, `cap` |
+| arc of 1-2 / 3 or more residues | warning / decision | decision | note | - | `accept`, `cap` |
+| ligand or ion without parameters | decision | - | - | - | `leave-out` |
+| CGenFF penalty over 50 / 10 | decision / warning | - | - | - | `accept` |
+| ion or other partner in the site | - | decision (6 A) | note | - | `keep`, `leave-out` |
+| side chain that was completed | note | decision (6 A) | note | - | `accept` |
+| overlapping atoms | stop, after relaxing | decision (6 A) | note | warning | `accept` |
+| residue of a chain without parameters | stop | - | - | - | |
+| changed hand, flipped peptide | stop | - | - | - | |
+
+Arcs of more than 4 residues are built only for `missing-loop=arc`. Procedures are chosen for a kind
+(`--allow missing-loop=cap`), for one finding (`"missing-loop@A 52-66=cap"`) or as a set
+(`--profile loops`: no doubtful or guessed loop is used, and gaps are capped).
+
+`run_workflows.py` ran the 200 entries. How many go through:
+
+| Chosen beforehand | MD, of 200 | Docking, of 91 with a free ligand | Dataset, of 200 |
+| --- | ---: | ---: | ---: |
+| nothing | 71 | 44 | 200 |
+| `--profile loops` | 111 | 48 | 200 |
+| and ligands without parameters left out | 133 | 48 | 200 |
+| everything that can be accepted | 166 | 91 | 200 |
+
+- CHARMM read all 166 MD systems back with every atom and a finite energy, loops included.
+- The other 34 MD entries stop for good: 33 for missing parameters, mostly in nucleic acids and
+  modified residues, and 5J6Y for two forms of a sugar in one place.
+- Of 44 docking entries with a missing loop, 4 stop for it. Most docking stops, 38, are for a partner
+  in the site, most often Mg or Zn.
+- The ligand for docking is the largest free one, whatever it is; some are buffer molecules.
+- 12 datasets carry a warning for atoms closer than 1.6 A that are not bonded.
+- The MD counts are derived from one run in which everything was accepted.
+- The levels and distances are first choices, to be adjusted in use. "Clear" means that no rule
+  objects, not that the structure is right.

@@ -48,6 +48,7 @@ def md(s, output, review, program, loops=None):
         review.require_clear()
     parameters(review, record.data["notes"], kinds)
     prepared(review, cc.prepare(s.topology(), termini="cap"))
+    # clashes are judged after relaxing; the others are reported by name
     told(review, system.issues, skip=("clash", "residue-dropped", "residue-incomplete"))
     review.require_clear()  # before the slow part
 
@@ -94,6 +95,8 @@ def docking(s, output, review, ligand_chain, loops=None):
     plan = cc.prepare(s[keep[s.atoms.residue]].topology(), ph=7.4, breaks="cap")
     prepared(review, plan, site)
     receptor = plan.apply()
+    new = [i for i in receptor.issues if i not in plan.topology.issues]
+    told(review, new, skip=("clash", "residue-dropped"))  # reported with their place
     for r, other, apart in clashes(receptor):
         t = receptor.structure
         near = distance(t, r, site) <= CONTACT
@@ -109,6 +112,8 @@ def dataset(s, output, review):
     top = s.topology()
     told(review, top.issues)
     missing(review, s)
+    for r, other, apart in clashes(top):
+        review.add("clash", s.label(r), f"{apart:.2f} A from {s.label(other)}")
     ends = [(c, a, b) for c, a, b, _ in unobserved_ends(s)]
     gaps = [(c, a, b) for c, a, b, *_ in open_gaps(s)]
     review.require_clear()

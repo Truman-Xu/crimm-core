@@ -34,6 +34,7 @@ RULES = {
     "built-loop": ((NOTE, WARNING, NOTE, STOP), ()),
     "rebuilt-side-chain": ((NOTE, DECISION, NOTE, STOP), ("accept",)),
     "residue-dropped": ((DECISION, DECISION, NOTE, STOP), ("leave-out",)),
+    "residue-incomplete": ((DECISION, DECISION, NOTE, STOP), ("accept",)),
     "sequence-missing": ((DECISION, WARNING, WARNING, WARNING), ("accept",)),
     "sequence-skipped": ((WARNING, WARNING, NOTE, NOTE), ()),
     # its partners
