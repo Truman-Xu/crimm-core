@@ -28,6 +28,21 @@ truncated or missed. Coordinates in `prep.cavity` are fixed at selection; export
 `cavity.npy`. If none are found, the atom mask is empty and local docking stops. Distance-based
 preparation checks still use the original reference in that case.
 
+`select_pocket(method=...)` accepts `single` (original default), `multi` (one start per seed),
+`adaptive` (multi with relaxed wall counts near the seeds), and `probe` (small-probe centers
+not covered by a large rolling probe). The probe radii are 0.9 and 4 Å; this is geometric
+accessibility, not an exterior-solvent connectivity test. The `radius` argument always controls
+the subsequent atom shell, not the probe radii. See the comparison in `study/README.md`.
+
+`crimm_core.adaptors.fpocket.predict` runs a separate optional program on protein heavy atoms;
+`fpocket.read` imports an existing output directory. `select_pocket(model=...)` accepts one
+ranked prediction in the receptor coordinate frame, using its alpha sphere centers directly.
+It does not align structures. Exports retain the rank, scores and volume in `review.json`,
+centers in `cavity.npy` and radii in `alpha_radii.npy`. With a pose, local docking requires
+an explicit `poor-cavity-coverage=accept` decision for a nonempty cavity covering less than
+half the pose atoms within 2 Å. This provisional check is sensitive to sampling density;
+inspect the pocket before accepting. Blind docking does not apply this check.
+
 For docking, `prep.pocket_atoms` indexes `prep.receptor`, not the original file. Pass the mask
 to `receptor.residue_indices` for residue rows or `receptor.whole_residues` for an expanded
 atom mask. Set the site before filtering and repairs. Gap review uses at least 12 Å even for a

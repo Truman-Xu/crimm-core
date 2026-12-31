@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from ..review import STOP, Finding
+from ..review import DECISION, STOP, Finding
 from ..write import write_cif
 from . import Adaptor
 
@@ -24,8 +24,23 @@ def _pocket(prep):
     return None
 
 
+def _coverage(prep):
+    fraction = prep.cavity_coverage
+    if fraction is None or not len(prep.cavity) or fraction >= 0.5:
+        return None
+    kind = "poor-cavity-coverage"
+    return Finding(
+        kind,
+        "docking",
+        f"{fraction:.1%} of pose atoms within 2 A of cavity samples",
+        DECISION,
+        ("accept",),
+        prep.review.choice(kind, "docking"),
+    )
+
+
 blind = Adaptor("blind", "docking", (_receptor,))
-local = Adaptor("local", "docking", (*blind.filters, _pocket))
+local = Adaptor("local", "docking", (*blind.filters, _pocket, _coverage))
 
 
 def write_inputs(prep, folder):
@@ -35,6 +50,8 @@ def write_inputs(prep, folder):
         write_cif(prep.pose, folder / "pose.cif")
     if prep.cavity is not None:
         np.save(folder / "cavity.npy", prep.cavity)
+    if prep.pocket_model is not None:
+        np.save(folder / "alpha_radii.npy", prep.pocket_model.radii)
     mask = prep.pocket_atoms
     if mask is not None:
         np.save(folder / "pocket.npy", mask)

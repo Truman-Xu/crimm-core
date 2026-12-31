@@ -388,3 +388,30 @@ go through:
   nothing chosen.
 - The levels and distances are first choices, to be adjusted in use. "Clear" means that no rule
   objects, not that the structure is right.
+
+### Cavity comparison on known sites
+
+Run `python study/check_cavities.py MIRROR results.jsonl --jobs 6` with fpocket 4.2.4 on PATH.
+The same 91 eligible complexes as above were used; no unseen entries. Remove the largest free
+ligand and use either its heavy atoms or their centroid as seeds. Grid methods see the remaining
+nonwater heavy atoms; fpocket sees protein only. Match a ranked model by the closest alpha sphere
+center within 4 Å of any seed. Rank 1 uses no site information. Scores and ranks may vary by run.
+
+| Method | Nonempty ligand / center | ≥80% covered ligand / center | Mean coverage ligand / center | Extra ligand, ligand / center |
+| --- | ---: | ---: | ---: | ---: |
+| Single | 84 / 61 | 40 / 42 | 60.5% / 53.8% | 3 / 1 |
+| Multi | 84 / 61 | 44 / 42 | 68.6% / 53.8% | 3 / 1 |
+| Adaptive | 89 / 77 | 64 / 51 | 82.0% / 67.2% | 4 / 1 |
+| Probe | 90 / 85 | 79 / 74 | 91.7% / 84.4% | 7 / 1 |
+| fpocket matched | 89 / 84 | 51 / 51 | 72.3% / 72.6% | 4 / 4 |
+
+Coverage counts deposited ligand heavy atoms within 2 Å of a grid sample or alpha sphere center.
+Empty selections count as zero. The samples differ in density; this measures these selection
+rules, not binding prediction accuracy. Rank 1 alone covered at least 80% in 15 cases. The
+reference ligand need not be the primary site. An extra ligand means the 6 Å shell reached
+another ligand of at least 10 heavy atoms wholly outside the direct ligand shell. Only 45 entries
+had such a partner. This is a warning about extent, not proof of a wrong pocket.
+
+Probe missed 7M8B with ligand seeds. Its median nonempty protein shell contained 410.5 atoms
+versus 292 for adaptive and 232 for single. Higher coverage comes with a larger selection;
+the original default is unchanged.

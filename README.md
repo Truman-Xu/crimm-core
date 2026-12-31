@@ -47,6 +47,9 @@ topology, omm_system, positions = to_openmm(system)
 **Start with the notebook**: [examples/tour.ipynb](examples/tour.ipynb) goes through all of this
 with 3D views. It needs `pip install py3Dmol openmm jupyterlab`.
 
+[Compare cavity methods and load fpocket models](examples/fpocket.ipynb). The external
+[fpocket](https://github.com/Discngine/fpocket) executable is optional; only `predict` requires it.
+
 [Detect a cavity and highlight pocket atoms](examples/cavity.ipynb) with `view(prep, highlight_pocket=True)`.
 
 [Compare ligand and coordinate pockets](examples/pockets.ipynb) and inspect method-specific checks.

@@ -27,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 from ._native import neighbors
-from .adaptors import Adaptor, charmm, docking
+from .adaptors import Adaptor, charmm, docking, fpocket
 from .cavity import detect_cavity
 from .elements import METALS
 from .errors import Issue, StructureError
@@ -82,6 +82,8 @@ class Preparation:
     center: tuple[float, float, float] | None = None
     radius: float = CONTACT
     cavity: np.ndarray | None = None
+    cavity_method: str | None = None
+    pocket_model: fpocket.Pocket | None = None
     site_locked: bool = False  # earlier findings depend on this site
     plan: Plan | None = None
     topology: Topology | None = None  # with all atoms
@@ -119,6 +121,16 @@ class Preparation:
         mask[neighbors(self.site, self.receptor.xyz[0], self.radius)[:, 1]] = True
         return mask
 
+    @property
+    def cavity_coverage(self) -> float | None:
+        """Fraction of pose heavy atoms within 2 Å of a cavity sample or alpha center."""
+        if self.pose is None or self.cavity is None:
+            return None
+        if not len(self.cavity):
+            return 0.0
+        pairs = neighbors(self.pose.xyz[0], self.cavity, 2.0)
+        return len(np.unique(pairs[:, 0])) / len(self.pose)
+
     def select_pocket(
         self,
         *,
@@ -126,6 +138,8 @@ class Preparation:
         center=None,
         radius: float = CONTACT,
         define_cavity: bool = True,
+        method: str = "single",
+        model: fpocket.Pocket | None = None,
     ) -> "Preparation":
         """Select atoms within radius (Å) of the cavity found around a ligand or xyz point.
 
@@ -133,6 +147,8 @@ class Preparation:
         Cavity samples stay fixed as the receptor is edited; no detected void gives an empty
         selection. See `detect_cavity` for the geometric limits.
 
+        `method` is single, multi, adaptive or probe. Alternatively pass a ranked fpocket
+        `model` alone to select around its alpha sphere centers in the same coordinate frame.
         `ligand` is a label chain ID. Its pose is separated from the receptor. Select before
         receptor filtering or repair so all distance-dependent findings use the same site.
         """
@@ -140,22 +156,45 @@ class Preparation:
             raise StructureError("pocket selection is for docking")
         if self.site_locked:
             raise StructureError("select the pocket before selecting or repairing the receptor")
-        if (ligand is None) == (center is None):
-            raise ValueError("give exactly one of ligand or center")
+        if sum(x is not None for x in (ligand, center, model)) != 1:
+            raise ValueError("give exactly one of ligand, center or model")
+        if (model is not None and not define_cavity) or (
+            method != "single" and (model is not None or not define_cavity)
+        ):
+            raise ValueError("do not combine model or direct distances with a grid method")
         radius = float(radius)
         if not np.isfinite(radius) or radius <= 0:
             raise ValueError("radius must be positive and finite")
+        if model is not None:
+            return self._next(
+                _call("select_pocket", fpocket_rank=model.rank, radius=radius),
+                cavity=model.points,
+                center=None,
+                radius=radius,
+                cavity_method="fpocket",
+                pocket_model=model,
+            )
         if ligand is not None:
-            return choose_ligand(self, ligand, radius=radius, define_cavity=define_cavity)
+            return choose_ligand(
+                self, ligand, radius=radius, define_cavity=define_cavity, method=method
+            )
         point = np.asarray(center, float)
         if point.shape != (3,) or not np.isfinite(point).all():
             raise ValueError("center must contain three finite coordinates in Angstrom")
         xyz = tuple(point.tolist())
         return self._next(
-            _call("select_pocket", center=xyz, radius=radius, define_cavity=define_cavity),
+            _call(
+                "select_pocket",
+                center=xyz,
+                radius=radius,
+                define_cavity=define_cavity,
+                method=method,
+            ),
+            pocket_model=None,
+            cavity_method=method if define_cavity else None,
             center=xyz,
             radius=radius,
-            cavity=detect_cavity(self.structure, point) if define_cavity else None,
+            cavity=detect_cavity(self.structure, point, method=method) if define_cavity else None,
         )
 
     def _next(self, step: str, **changes) -> "Preparation":
@@ -242,7 +281,12 @@ def remove_molecules(prep: Preparation, names: Sequence[str]) -> Preparation:
 
 
 def choose_ligand(
-    prep: Preparation, chain: str, *, radius: float = CONTACT, define_cavity: bool = True
+    prep: Preparation,
+    chain: str,
+    *,
+    radius: float = CONTACT,
+    define_cavity: bool = True,
+    method: str = "single",
 ) -> Preparation:
     """Separate the pose by label chain ID, such as "E", and define its cavity.
 
@@ -263,10 +307,12 @@ def choose_ligand(
         raise StructureError("the ligand is bonded to the protein; that needs covalent docking")
     receptor, pose = s[~mine], s[mine]
     return prep._next(
-        _call("choose_ligand", chain, radius=radius, define_cavity=define_cavity),
+        _call("choose_ligand", chain, radius=radius, define_cavity=define_cavity, method=method),
+        pocket_model=None,
+        cavity_method=method if define_cavity else None,
         structure=receptor,
         pose=pose,
-        cavity=detect_cavity(receptor, pose.xyz[0]) if define_cavity else None,
+        cavity=detect_cavity(receptor, pose.xyz[0], method=method) if define_cavity else None,
         center=None,
         radius=float(radius),
     )
@@ -562,6 +608,16 @@ def export_for_docking(prep: Preparation, directory, *, adaptor: Adaptor = docki
             "center": prep.center,
             "radius": prep.radius,
             "define_cavity": prep.cavity is not None,
+            "method": prep.cavity_method,
+            "coverage": prep.cavity_coverage,
+            "fpocket": None
+            if prep.pocket_model is None
+            else {
+                "rank": prep.pocket_model.rank,
+                "score": prep.pocket_model.score,
+                "druggability": prep.pocket_model.druggability,
+                "volume": prep.pocket_model.volume,
+            },
             "ligand": None if prep.pose is None else prep.pose.chains.id.tolist(),
         }
     )
