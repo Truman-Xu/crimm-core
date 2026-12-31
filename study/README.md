@@ -268,7 +268,27 @@ have a halogen with a lone pair, which crimm-core does not support yet.
 - Checking is a step of its own, before and after minimization, and part of every procedure.
 - The minimizer holds chirality and peptide planes until clashes are gone, as in step 3.
 
-## Step 5. Procedures (pilot)
+## Step 5. Procedures (proposed names)
+
+See [the executable examples](../examples/pipelines.ipynb). The scripts now import
+`crimm_core.procedures`. Start with `create_system(source, purpose=...)`. Keep each result to
+compare choices without changing earlier preparations.
+
+- MD: `build_missing_loops` → `add_missing_atoms` → `apply_force_field` → `relax_structure`
+  → `export_for_charmm`. Use `show_issues` and `decide` before relaxation and check again before
+  export. Pass `decisions` when opening if a choice changes how a step runs.
+- Docking: optionally call `prep.select_pocket(ligand="E", radius=6)` or use `center=(x, y, z)`
+  instead of `ligand`. Then `build_missing_loops` if needed → `select_receptor` →
+  `add_missing_atoms` → `export_for_docking`. A reference ligand is removed as the pose.
+  Metals within the radius stay with a warning. Without a pocket all nonwater partners are
+  treated conservatively as nearby. `docking.local` requires a pocket; `docking.blind` does not.
+- Dataset: `export_dataset` writes observed atoms and missing ranges, not repaired coordinates.
+
+Use `--templates LOOPS --models DIR` to supply the step 3 template list and local prediction files.
+These are optional. A missing template file is not a successful reconstruction.
+
+### Earlier pilot (before site metals were retained)
+
 
 `workflows.py` starts from the first model, first available assembly and highest-occupancy
 conformers, as in step 4. Run from the repository root, with new output directories:
@@ -297,7 +317,7 @@ study scripts, not settled API names. Solvation is not part of this pilot.
 ### Filling gaps
 
 `fill_gaps.py` fills all gaps of a structure, symmetry copies included, and says where each loop came
-from and what was refused (`workflows.py ... md --loops DIR` uses it). Another copy of the protein in
+from and what was refused (the earlier pilot used these results). Another copy of the protein in
 the structure comes first, then the loops of step 3. A loop copied from a filled chain keeps the
 source and the trust of the original. The 93 entries with gaps have 383:
 
@@ -321,7 +341,7 @@ source and the trust of the original. The 93 entries with gaps have 383:
 
 ### What stops a workflow
 
-`review.py` gives each finding a level that depends on the task: `note`, `warning`, `decision`
+`crimm_core.review` gives each finding a level that depends on the task: `note`, `warning`, `decision`
 (stops unless a procedure was chosen) or `stop` (no procedure makes it right). For docking it also
 depends on the distance to the ligand. An issue without a rule needs a decision. Everything is in
 `review.json`, with what was chosen; if anything is open, no input is written.
@@ -333,7 +353,8 @@ depends on the distance to the ligand. An issue without a rule needs a decision.
 | arc of 1-2 / 3 or more residues | warning / decision | decision | note | - | `accept`, `cap` |
 | ligand or ion without parameters | decision | - | - | - | `leave-out` |
 | CGenFF penalty over 50 / 10 | decision / warning | - | - | - | `accept` |
-| ion or other partner in the site | - | decision (6 A) | note | - | `keep`, `leave-out` |
+| metal in the site | - | warning (6 A) | note | - | kept |
+| other partner in the site | - | decision (6 A) | note | - | `keep`, `leave-out` |
 | side chain that was completed | note | decision (6 A) | note | - | `accept` |
 | overlapping atoms | stop, after relaxing | decision (6 A) | note | warning | `accept` |
 | residue of a chain without parameters | stop | - | - | - | |
@@ -343,22 +364,27 @@ Arcs of more than 4 residues are built only for `missing-loop=arc`. Procedures a
 (`--allow missing-loop=cap`), for one finding (`"missing-loop@A 52-66=cap"`) or as a set
 (`--profile loops`: no doubtful or guessed loop is used, and gaps are capped).
 
-`run_workflows.py` ran the 200 entries. How many go through:
+`run_workflows.py` ran the 200 entries with `crimm_core.procedures`, site metals kept. This
+baseline uses `define_cavity=False` for direct distances, not the newer cavity default. How many
+go through:
 
 | Chosen beforehand | MD, of 200 | Docking, of 91 with a free ligand | Dataset, of 200 |
 | --- | ---: | ---: | ---: |
-| nothing | 71 | 44 | 200 |
-| `--profile loops` | 111 | 48 | 200 |
-| and ligands without parameters left out | 133 | 48 | 200 |
+| nothing | 66 | 48 | 200 |
+| `--profile loops` | 111 | 55 | 200 |
+| and ligands without parameters left out | 133 | 55 | 200 |
 | everything that can be accepted | 166 | 91 | 200 |
 
-- CHARMM read all 166 MD systems back with every atom and a finite energy, loops included.
-- The other 34 MD entries stop for good: 33 for missing parameters, mostly in nucleic acids and
-  modified residues, and 5J6Y for two forms of a sugar in one place.
-- Of 44 docking entries with a missing loop, 4 stop for it. Most docking stops, 38, are for a partner
-  in the site, most often Mg or Zn.
+- No AlphaFold models were available to this run: loops come from other copies, PDB homologs or arcs.
+- CHARMM read back all 165 MD systems that were written, with every atom and an energy. 6DA7 is the
+  166th: it needs `residue-incomplete=accept`, which the run did not give, so it was not tried.
+- The other 34 MD entries stop for good: 33 for missing parameters, and 5J6Y for two forms of a
+  sugar in one place.
+- With nothing chosen, 43 docking entries stop: 30 have a partner in the site, 9 a missing loop there
+  (some have both, or other findings). 47 entries have a missing loop somewhere.
 - The ligand for docking is the largest free one, whatever it is; some are buffer molecules.
 - 12 datasets carry a warning for atoms closer than 1.6 A that are not bonded.
-- The MD counts are derived from one run in which everything was accepted.
+- The MD rows are derived from one run with nearly everything accepted, the docking rows from one with
+  nothing chosen.
 - The levels and distances are first choices, to be adjusted in use. "Clear" means that no rule
   objects, not that the structure is right.

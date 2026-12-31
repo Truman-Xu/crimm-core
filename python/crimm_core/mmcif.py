@@ -39,6 +39,31 @@ WATERS = ("HOH", "DOD", "WAT")
 LINKING = ("linking", "terminus")  # endings of the chem_comp.type of polymer residues
 
 
+def fetch(pdb_id: str, *, path=None, timeout: float = 30.0) -> Structure:
+    """Download an RCSB mmCIF, optionally save the original bytes, and return all models.
+
+    `path` is an uncompressed file name. The network timeout is in seconds.
+    """
+    from io import BytesIO
+    from pathlib import Path
+    from urllib.request import urlopen
+
+    if not re.fullmatch(r"[1-9][a-z0-9]{3}|pdb_[a-z0-9]{8}", pdb_id, re.I | re.ASCII):
+        raise ValueError(f"expected a PDB ID such as 1UBQ, got {pdb_id!r}")
+    name = pdb_id.upper() if len(pdb_id) == 4 else pdb_id.lower()
+    if name.startswith("pdb_0000") and name[8] in "123456789":
+        name = name[-4:].upper()
+    url = f"https://files.rcsb.org/download/{name}.cif"
+    with urlopen(url, timeout=timeout) as response:
+        data = response.read()
+    structure = read(BytesIO(data))
+    if structure.info.id.lower() not in (name.lower(), "pdb_0000" + name.lower()):
+        raise StructureError(f"expected {name} from RCSB, got {structure.info.id!r}")
+    if path is not None:
+        Path(path).write_bytes(data)
+    return structure
+
+
 def read(source, block: str | int = 0) -> Structure:
     """Read an mmCIF file: a path or an open file, gzip-compressed or not.
 

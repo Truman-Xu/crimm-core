@@ -10,9 +10,9 @@ import pytest
 
 PACKAGE = Path(crimm_core.__file__).parent
 LAYERS = (
-    ("errors", "columns", "elements", "_native", "cif", "components"),
+    ("errors", "review", "columns", "elements", "_native", "cif", "components"),
     ("structure", "conformers", "mmcif"),
-    ("layout", "topology"),
+    ("layout", "topology", "cavity"),
     (
         "geometry",
         "decisions",
@@ -24,7 +24,9 @@ LAYERS = (
         "prepare",
     ),
     ("forcefield", "minimize"),
+    ("loops",),
     ("adaptors", "write", "viewer"),
+    ("procedures",),
 )
 LAYER = {name: number for number, names in enumerate(LAYERS, start=1) for name in names}
 

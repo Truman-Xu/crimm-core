@@ -87,7 +87,7 @@ def load(mirror: Path, entry: str) -> cc.Structure:
 
 def typed(s: cc.Structure, rec: Record, program: str) -> cc.System:
     """Prepared and typed; what has no parameters is left out by name."""
-    from ligands import with_cgenff
+    from crimm_core.adaptors.cgenff import with_cgenff
 
     directory = rec.path.parent
     ff, left_out, penalties = cc.ForceField.charmm36(), [], {}

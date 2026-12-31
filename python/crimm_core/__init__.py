@@ -13,7 +13,7 @@ from .components import ComponentLibrary
 from .errors import CrimmError, Issue, StructureError
 from .forcefield import ForceField, System
 from .minimize import Minimized, Restraint, minimize
-from .mmcif import read
+from .mmcif import fetch, read
 from .prepare import Plan, prepare
 from .structure import Structure, concatenate
 from .topology import Topology
@@ -34,6 +34,7 @@ __all__ = [
     "System",
     "Topology",
     "concatenate",
+    "fetch",
     "minimize",
     "prepare",
     "read",

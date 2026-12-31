@@ -1,14 +1,9 @@
-"""The rules that stop a workflow: see study/review.py."""
+"""The rules that stop a workflow: see crimm_core/review.py."""
 
 import json
-import sys
-from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parents[1] / "study"))
-
-from review import DECISION, RULES, STOP, NeedsDecision, Review, parse_allow
+from crimm_core.review import DECISION, RULES, STOP, NeedsDecision, Review, parse_allow
 
 
 def test_a_missing_loop_stops_md_and_docking_near_the_site_only():

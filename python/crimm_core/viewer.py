@@ -7,7 +7,10 @@ Returns an ordinary `py3Dmol.view`, to which styles, labels and surfaces can be 
 Chains are selected there by `chain`, which is `structure.chains.id`.
 """
 
+from __future__ import annotations
+
 import dataclasses
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -18,6 +21,9 @@ from .structure import KINDS_OF_POLYMER, Structure
 from .topology import Topology
 from .write import atom_site
 
+if TYPE_CHECKING:
+    from .procedures import Preparation
+
 # Distinguishable with the common forms of colour blindness (Okabe and Ito).
 PALETTE = ("#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00", "#F0E442", "#999999")
 MOST_ATOMS = 150_000
@@ -25,10 +31,11 @@ HIGHLIGHT = "magentaCarbon"
 
 
 def view(
-    what: Structure | Topology | System,
+    what: Structure | Topology | System | Preparation,
     *,
     color="chain",
     highlight=None,
+    highlight_pocket: bool = False,
     label: bool = True,
     water: bool = False,
     hydrogens: bool = False,
@@ -45,6 +52,9 @@ def view(
         atom, such as `system.particles.charge`: blue is high, red is low, white is zero.
     highlight
         Residue rows, or a mask, to draw as thick magenta sticks; `label` adds their names.
+    highlight_pocket
+        For a docking Preparation, show selected atoms as orange-red spheres and zoom to them.
+        Hidden water and hydrogen atoms stay hidden. No residue expansion.
     sticks
         Draw all atoms of polymers as well as the cartoon.
     zoom
@@ -52,6 +62,15 @@ def view(
     """
     import py3Dmol
 
+    from .procedures import Preparation
+
+    pocket = None
+    if highlight_pocket:
+        if not isinstance(what, Preparation) or what.site is None:
+            raise StructureError("give view a preparation with select_pocket applied")
+        pocket = what.pocket_atoms
+    if isinstance(what, Preparation):
+        what = what.topology if what.topology is not None else what.structure
     top = what.topology if isinstance(what, System) else what
     s = top.structure if isinstance(top, Topology) else top
     if len(s) > MOST_ATOMS:
@@ -94,8 +113,15 @@ def view(
             canvas.setStyle({"serial": serial[here & marked & shown].tolist()}, style | thick)
     if label and highlight is not None:
         _add_labels(canvas, s, _rows(highlight))
+    if pocket is not None:
+        selected = serial[pocket & shown].tolist()
+        if not selected:
+            raise StructureError("no visible pocket atoms; check the selection and display options")
+        canvas.addStyle({"serial": selected}, {"sphere": {"scale": 0.38, "color": "#E64B35"}})
     if zoom is not None:
         canvas.zoomTo({"serial": serial[np.isin(s.atoms.residue, _rows(zoom)) & shown].tolist()})
+    elif pocket is not None:
+        canvas.zoomTo({"serial": selected})
     else:
         canvas.zoomTo()
     return canvas

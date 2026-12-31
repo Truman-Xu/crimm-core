@@ -229,6 +229,14 @@ class Structure:
             links=links.replace(a=new_row[links.a], b=new_row[links.b]),
         )
 
+    def residue_indices(self, atoms) -> np.ndarray:
+        """Unique residue rows containing atoms selected by a mask or row indices."""
+        return np.unique(self.atoms.residue[atoms])
+
+    def whole_residues(self, atoms) -> np.ndarray:
+        """Atom mask expanded to all atoms of every touched residue, including other chains."""
+        return np.isin(self.atoms.residue, self.residue_indices(atoms))
+
     def select(self, **criteria) -> Self:
         """The structure reduced to the atoms that meet every criterion; see `mask`."""
         return self[self.mask(**criteria)]

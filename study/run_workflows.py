@@ -1,7 +1,7 @@
 """Run the workflows of step 5 over the entries and count what stops them.
 
-    python study/run_workflows.py MIRROR OUTPUT TASK --loops DIR [--cgenff PROGRAM]
-        [--allow kind=procedure ...] [--profile loops] [--jobs 14]
+    python study/run_workflows.py MIRROR OUTPUT TASK --templates LOOPS --models DIR
+        [--cgenff PROGRAM] [--allow kind=procedure ...] [--profile loops] [--jobs 14]
 
 OUTPUT gets a directory for each entry and `summary.jsonl`. For docking the largest ligand that is
 not bonded to anything is taken, whatever it is. What md exports is read by CHARMM.
@@ -18,9 +18,9 @@ from pathlib import Path
 
 import numpy as np
 from common import entries
-from review import PROFILES, TASKS, parse_allow
+from crimm_core.review import PROFILES, TASKS, Finding, Review, parse_allow
 from to_charmm import load
-from workflows import run
+from workflows import dataset, docking, md, templates_for
 
 LIGAND = 10  # heavy atoms at least
 READ = """
@@ -56,20 +56,33 @@ def one(task) -> dict:
     start, out = time.time(), {"id": entry}
     directory = output / entry
     directory.mkdir(parents=True, exist_ok=True)
+    source = mirror / entry[1:3] / f"{entry}.cif"
     try:
-        s = load(mirror, entry)
+        given = templates_for(mirror, options["templates"], options["models"], entry)
+        out["templates"] = [p.stem for p in given]
         if name == "docking":
-            options = options | {"ligand_chain": largest_ligand(s)}
-            if options["ligand_chain"] is None:
+            chain = largest_ligand(load(mirror, entry))
+            if chain is None:
                 return out | {"skipped": "no free ligand"}
-        review = run(name, s, directory, allow, **options)
+            prep = docking(source, directory, allow, given, chain)
+        elif name == "md":
+            prep = md(source, directory, allow, given, options["cgenff"])
+        else:
+            prep = dataset(source, directory, allow)
+        review = prep.review
+        if name == "dataset":  # the export adds to it
+            review = Review(name, allow)
+            saved = json.loads((directory / "review.json").read_text())["findings"]
+            for f in saved:
+                f.pop("open")
+            review.findings = [Finding(**f) for f in saved]
         out["findings"] = [
             {"kind": f.kind, "where": f.where, "level": f.level, "chosen": f.chosen, "open": f.open}
             for f in review.findings
         ]
         out["state"] = "stopped" if review.open else "clear"
         if name == "md" and not review.open:
-            out["written"] = json.loads((directory / "report.json").read_text())["notes"]["atoms"]
+            out["written"] = len(prep.system.structure)
             out["charmm"] = read_by_charmm(directory)
     except Exception as error:
         out["error"] = f"{type(error).__name__}: {str(error)[:300]}"
@@ -81,7 +94,8 @@ def main() -> None:
     parser.add_argument("mirror", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("task", choices=TASKS)
-    parser.add_argument("--loops", type=Path)
+    parser.add_argument("--templates", type=Path)
+    parser.add_argument("--models", type=Path)
     parser.add_argument("--cgenff")
     parser.add_argument("--allow", nargs="*", default=[])
     parser.add_argument("--profile", choices=PROFILES, default="")
@@ -89,7 +103,7 @@ def main() -> None:
     parser.add_argument("--only", nargs="*")
     args = parser.parse_args()
     allow = parse_allow(args.allow, args.profile)
-    options = {"cgenff": args.cgenff, "loops": args.loops}
+    options = {"cgenff": args.cgenff, "templates": args.templates, "models": args.models}
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     chosen = [e for e in entries("work") if not args.only or e in args.only]

@@ -10,7 +10,32 @@ adaptors. The evidence behind each decision is in [SURVEY.md](SURVEY.md).
 | 3. Topology | `topology` | What is bonded, what is missing, where is it broken? |
 | 4. Preparation | `prepare` | Which protonation, termini, rebuilt atoms? |
 | 5. Force field | `forcefield` | Which atom types, charges, parameters? |
-| 6. Adaptors | `adaptors.charmm`, `.crimm`, `.openmm`, `.torch` | How does another program want it? |
+| 6. Loop modelling | `loops` | Is there a template, or is this a guess? |
+| 7. Adaptors | `adaptors.charmm`, `.crimm`, `.openmm`, `.torch` | How does another program want it? |
+| 8. Procedures | `procedures` | What did we choose, and can we export? |
+
+`review` stores findings and task-specific decisions without depending on the structural layers.
+`fetch` returns the deposited structure, like `read`. `build_missing_loops` and
+`add_missing_atoms` preserve the input type; standalone use selects the first model and one
+conformer without expanding the assembly. Use `create_system` before repairs to retain the
+full decision record. Only a `Preparation` can enter `apply_force_field` or `relax_structure`.
+
+`select_pocket` uses a connected, locally enclosed void by default. `radius` is the distance
+from its nearest sample, not a limit on cavity growth. `define_cavity=False` measures from the
+point or ligand directly. `detect_cavity` ignores water and hydrogens, tests enclosure on a
+0.75 Å grid and limits the search to 8 Å from the seeds. Large, exposed or narrow sites may be
+truncated or missed. Coordinates in `prep.cavity` are fixed at selection; export saves them in
+`cavity.npy`. If none are found, the atom mask is empty and local docking stops. Distance-based
+preparation checks still use the original reference in that case.
+
+For docking, `prep.pocket_atoms` indexes `prep.receptor`, not the original file. Pass the mask
+to `receptor.residue_indices` for residue rows or `receptor.whole_residues` for an expanded
+atom mask. Set the site before filtering and repairs. Gap review uses at least 12 Å even for a
+smaller pocket. Adaptor filters add findings to a copy: `docking.local.issues(prep)` lists only
+method requirements; `docking.local.review(prep)` includes preparation findings. The same
+contract covers `docking.blind` and `charmm.inputs`. Unresolved findings block the export.
+
+The [pipeline notebook](../examples/pipelines.ipynb) shows where MD, docking and dataset preparation diverge.
 
 A module imports only from its own layer and those above it. Shortcuts such as
 `structure.topology()` reach further down, and import inside the method. Nothing in layers 1 to 4

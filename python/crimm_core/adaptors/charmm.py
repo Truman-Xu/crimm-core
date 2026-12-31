@@ -14,6 +14,17 @@ from pathlib import Path
 import numpy as np
 
 from ..forcefield import System
+from ..review import STOP, Finding
+from . import Adaptor
+
+
+def _relaxed(prep):
+    if prep.relaxed is None:
+        return Finding("not-relaxed", "CHARMM", "call relax_structure to check clashes", STOP)
+    return None
+
+
+inputs = Adaptor("charmm", "md", (_relaxed,))
 
 SEGMENT_LETTERS = {"protein": "P", "dna": "N", "rna": "N", "hybrid": "N", "water": "W", "ion": "I"}
 OTHER_LETTER = "L"

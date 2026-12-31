@@ -47,6 +47,14 @@ topology, omm_system, positions = to_openmm(system)
 **Start with the notebook**: [examples/tour.ipynb](examples/tour.ipynb) goes through all of this
 with 3D views. It needs `pip install py3Dmol openmm jupyterlab`.
 
+[Detect a cavity and highlight pocket atoms](examples/cavity.ipynb) with `view(prep, highlight_pocket=True)`.
+
+[Compare ligand and coordinate pockets](examples/pockets.ipynb) and inspect method-specific checks.
+
+[Try the preparation pipelines](examples/pipelines.ipynb) for capped MD segments, observed-only
+ML data, template reconstruction and zinc retention during redocking preparation. Run from a
+checkout. Only the zinc example needs a PDB mirror or network access.
+
 The design and its known limits are in [docs/DESIGN.md](docs/DESIGN.md), and the rules for working on
 the package in [AGENTS.md](AGENTS.md).
 

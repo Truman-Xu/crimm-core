@@ -1,4 +1,4 @@
-"""CGenFF parameters for the ligands of a prepared topology: a prototype.
+"""CGenFF parameters for the ligands of a prepared topology, from the licensed program.
 
     ff, notes = with_cgenff(ff, topology, residues, "path/to/cgenff", directory)
 
@@ -9,14 +9,15 @@ import re
 import subprocess
 from pathlib import Path
 
-import crimm_core as cc
 import numpy as np
+
+from ..topology import Topology
 
 PENALTY = re.compile(r"param penalty=\s*([\d.]+)\s*;\s*charge penalty=\s*([\d.]+)")
 BOND_TYPES = {1: "1", 2: "2", 3: "3"}
 
 
-def mol2(top: cc.Topology, residue: int, name: str) -> str:
+def mol2(top: Topology, residue: int, name: str) -> str:
     """One residue in Tripos format, with the bond orders and hydrogens it has here."""
     s, bonds = top.structure, top.bonds
     first, last = int(s.atom_offsets[residue]), int(s.atom_offsets[residue + 1])
@@ -45,7 +46,7 @@ def mol2(top: cc.Topology, residue: int, name: str) -> str:
     return "\n".join([*head, "@<TRIPOS>ATOM", *atoms, "@<TRIPOS>BOND", *lines, ""])
 
 
-def with_cgenff(ff, top: cc.Topology, residues, program: str, directory: Path):
+def with_cgenff(ff, top: Topology, residues, program: str, directory: Path):
     """The force field with a stream file for each kind of residue, and a note for each kind:
     its penalties, or why there is none."""
     s = top.structure
@@ -84,3 +85,22 @@ def with_cgenff(ff, top: cc.Topology, residues, program: str, directory: Path):
         files.append(path)
         notes[name] = {"parameters": float(found[1]), "charges": float(found[2])}
     return (ff.read(*files) if files else ff), notes
+
+
+class CGenFF:
+    """The program as a source of parameters for `procedures.apply_force_field`.
+
+    The stream files are kept in `directory` if it is given.
+    """
+
+    def __init__(self, program: str, directory=None):
+        self.program, self.directory = str(program), directory
+
+    def __call__(self, ff, topology: Topology, residues):
+        import tempfile
+
+        if self.directory is None:
+            with tempfile.TemporaryDirectory() as folder:
+                return with_cgenff(ff, topology, residues, self.program, Path(folder))
+        Path(self.directory).mkdir(parents=True, exist_ok=True)
+        return with_cgenff(ff, topology, residues, self.program, Path(self.directory))

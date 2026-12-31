@@ -20,6 +20,8 @@ import dataclasses
 import json
 from pathlib import Path
 
+from .errors import CrimmError
+
 NOTE, WARNING, DECISION, STOP = LEVELS = ("note", "warning", "decision", "stop")
 TASKS = ("md", "docking", "dataset")
 
@@ -39,6 +41,7 @@ RULES = {
     "sequence-skipped": ((WARNING, WARNING, NOTE, NOTE), ()),
     # its partners
     "partner-left-out": ((DECISION, DECISION, NOTE, NOTE), ("leave-out",)),
+    "metal-in-site": ((NOTE, WARNING, NOTE, NOTE), ()),  # kept
     "partner-in-site": ((NOTE, DECISION, NOTE, NOTE), ("keep", "leave-out")),
     "polymer-left-out": ((STOP, STOP, STOP, STOP), ()),
     "link-to-symmetry-copy": ((DECISION, WARNING, WARNING, NOTE), ("accept",)),
@@ -75,8 +78,8 @@ PROFILES = {
 }
 
 
-class NeedsDecision(Exception):
-    """The run stopped before writing input. The message lists what to decide."""
+class NeedsDecision(CrimmError):
+    """Nothing was written. The message lists what to decide."""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -132,6 +135,13 @@ class Review:
         self.findings.append(finding)
         return finding
 
+    def copy(self) -> "Review":
+        other = Review(self.task, self.allow)
+        other.findings = list(self.findings)
+        return other
+
+    __repr__ = __str__ = lambda self: self.table()
+
     @property
     def open(self) -> list[Finding]:
         return [f for f in self.findings if f.open]
@@ -140,7 +150,8 @@ class Review:
         if self.open:
             raise NeedsDecision("\n".join(str(f) for f in self.open))
 
-    def __str__(self) -> str:
+    def table(self) -> str:
+        """Everything above a note, the most severe first."""
         order = sorted(self.findings, key=lambda f: -LEVELS.index(f.level))
         return "\n".join(str(f) for f in order if f.level != NOTE) or "nothing to decide"
 
