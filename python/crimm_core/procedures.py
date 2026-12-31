@@ -138,7 +138,7 @@ class Preparation:
         center=None,
         radius: float = CONTACT,
         define_cavity: bool = True,
-        method: str = "single",
+        method: str | None = None,
         model: fpocket.Pocket | None = None,
     ) -> "Preparation":
         """Select atoms within radius (Å) of the cavity found around a ligand or xyz point.
@@ -147,7 +147,8 @@ class Preparation:
         Cavity samples stay fixed as the receptor is edited; no detected void gives an empty
         selection. See `detect_cavity` for the geometric limits.
 
-        `method` is single, multi, adaptive or probe. Alternatively pass a ranked fpocket
+        `method` defaults to adaptive for a ligand and probe for a center. Both also
+        accept multi. Alternatively pass a ranked fpocket
         `model` alone to select around its alpha sphere centers in the same coordinate frame.
         `ligand` is a label chain ID. Its pose is separated from the receptor. Select before
         receptor filtering or repair so all distance-dependent findings use the same site.
@@ -159,7 +160,7 @@ class Preparation:
         if sum(x is not None for x in (ligand, center, model)) != 1:
             raise ValueError("give exactly one of ligand, center or model")
         if (model is not None and not define_cavity) or (
-            method != "single" and (model is not None or not define_cavity)
+            method is not None and (model is not None or not define_cavity)
         ):
             raise ValueError("do not combine model or direct distances with a grid method")
         radius = float(radius)
@@ -178,6 +179,8 @@ class Preparation:
             return choose_ligand(
                 self, ligand, radius=radius, define_cavity=define_cavity, method=method
             )
+        if method is None and define_cavity:
+            method = "probe"
         point = np.asarray(center, float)
         if point.shape != (3,) or not np.isfinite(point).all():
             raise ValueError("center must contain three finite coordinates in Angstrom")
@@ -286,11 +289,12 @@ def choose_ligand(
     *,
     radius: float = CONTACT,
     define_cavity: bool = True,
-    method: str = "single",
+    method: str | None = None,
 ) -> Preparation:
     """Separate the pose by label chain ID, such as "E", and define its cavity.
 
-    `radius` is in Å from the cavity or, with `define_cavity=False`, the ligand heavy atoms.
+    The default is adaptive. `radius` is in Å from the cavity or, with
+    `define_cavity=False`, the ligand heavy atoms.
     """
     s = prep.structure
     if prep.review.task != "docking" or prep.pose is not None:
@@ -299,6 +303,10 @@ def choose_ligand(
         raise StructureError("choose the ligand before selecting or repairing the receptor")
     if not np.isfinite(radius) or radius <= 0:
         raise ValueError("radius must be positive and finite")
+    if method is not None and not define_cavity:
+        raise ValueError("direct distances cannot use a grid method")
+    if method is None and define_cavity:
+        method = "adaptive"
     mine = s.mask(kind="ligand", chain=chain)
     if len(np.unique(s.atoms.residue[mine])) != 1:
         raise StructureError(f"chain {chain!r} is not one ligand; there are {_molecules(s)}")

@@ -19,7 +19,7 @@ from crimm_core.procedures import create_system
 from run_workflows import largest_ligand
 from to_charmm import load
 
-METHODS = ("single", "multi", "adaptive", "probe")
+METHODS = ("multi", "adaptive", "probe")
 
 
 def within(query, points, radius):

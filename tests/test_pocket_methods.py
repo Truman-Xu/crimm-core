@@ -21,9 +21,21 @@ def test_new_methods(site):
     from crimm_core.cavity import detect_cavity
 
     seeds = site.pose.xyz[0]
-    original = detect_cavity(site.receptor, seeds, method="single")
-    multi = detect_cavity(site.receptor, seeds, method="multi")
-    assert set(map(tuple, original)) <= set(map(tuple, multi))
+    with pytest.raises(ValueError, match="method"):
+        detect_cavity(site.receptor, seeds, method="single")
+    assert len(detect_cavity(site.receptor, seeds, method="multi"))
+    np.testing.assert_array_equal(
+        detect_cavity(site.receptor, seeds), detect_cavity(site.receptor, seeds, method="adaptive")
+    )
+    center = seeds.mean(0)
+    np.testing.assert_array_equal(
+        detect_cavity(site.receptor, center), detect_cavity(site.receptor, center, method="probe")
+    )
+    assert site.select_pocket(center=center).cavity_method == "probe"
+    prep = create_system(DATA / "4jqh.cif.gz", "docking", assembly=None)
+    assert prep.select_pocket(ligand="C").cavity_method == "adaptive"
+    with pytest.raises(ValueError, match="method"):
+        prep.select_pocket(ligand="C", method="single")
     for method in ("adaptive", "probe"):
         selected = site.select_pocket(center=seeds.mean(0), method=method)
         assert selected.cavity_method == method and len(selected.cavity)
@@ -31,6 +43,25 @@ def test_new_methods(site):
         assert not site.select_pocket(center=(1000, 1000, 1000), method=method).pocket_atoms.any()
     with pytest.raises(ValueError, match="method"):
         detect_cavity(site.receptor, seeds, method="typo")
+
+
+def test_bottleneck_keeps_seeded_chambers_and_wide_passages():
+    from crimm_core.cavity import _split_necks
+
+    void = np.zeros((27, 13, 13), bool)
+    void[2:10, 2:11, 2:11] = True
+    void[17:25, 2:11, 2:11] = True
+    void[10:17, 6, 6] = True
+    seeds = np.ravel_multi_index(([4, 20], [6, 6], [6, 6]), void.shape)
+    kept = _split_necks(void, seeds[:1])
+    assert kept[2:10, 2:11, 2:11].all()
+    assert not kept[17:].any()
+    np.testing.assert_array_equal(_split_necks(void, seeds), void)
+    # The protected neighborhood reaches both sides for a seed in the neck.
+    middle = np.ravel_multi_index(([13], [6], [6]), void.shape)
+    np.testing.assert_array_equal(_split_necks(void, middle), void)
+    void[10:17, 4:9, 4:9] = True
+    np.testing.assert_array_equal(_split_necks(void, seeds[:1]), void)
 
 
 def test_coverage_check_is_local(site):

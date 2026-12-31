@@ -13,22 +13,26 @@ PROBE = 0.9  # Å; suppress narrow gaps between packed atoms
 RADII = {"C": 1.7, "N": 1.55, "O": 1.52, "S": 1.8, "P": 1.8}
 
 
-def detect_cavity(receptor: Structure, seeds, *, method: str = "single") -> np.ndarray:
+def detect_cavity(receptor: Structure, seeds, *, method: str | None = None) -> np.ndarray:
     """Return read-only xyz samples (Å) of voids near a point or ligand atoms.
 
     Exclude water and hydrogen. Remove the reference ligand first. On a 0.75 Å grid,
     exclude atom spheres enlarged by 0.9 Å and search within 8 Å of the given seeds.
-    `single` floods from the closest sample within 2 Å, requiring opposing walls on
-    10 of 13 axes. `multi` floods from the nearest qualifying sample of each seed.
+    Default to `probe` for one point or `adaptive` for multiple seed atoms. `multi`
+    floods from the nearest qualifying sample within 2 Å of each seed, requiring walls
+    in 10 of 13 opposing directions.
     `adaptive` also permits 7 to 9 axes near seeds, keeping the strict outer boundary.
     `probe` instead retains small-probe centers inaccessible to a rolling 4 Å probe.
+    Probe growth separates chambers connected only through narrow passages.
     No connected samples gives an empty (0, 3) array. Large pockets may be truncated.
     """
-    if method not in ("single", "multi", "adaptive", "probe"):
-        raise ValueError(f"unknown cavity method {method!r}")
     seeds = np.atleast_2d(np.asarray(seeds, dtype=float))
     if seeds.ndim != 2 or seeds.shape[1] != 3 or not len(seeds) or not np.isfinite(seeds).all():
         raise ValueError("expected one or more finite xyz points")
+    if method is None:
+        method = "probe" if len(seeds) == 1 else "adaptive"
+    if method not in ("multi", "adaptive", "probe"):
+        raise ValueError(f"unknown cavity method {method!r}")
     heavy = ~receptor.mask(kind="water") & ~np.isin(receptor.atoms.element, ("H", "D"))
     xyz = receptor.xyz[0, heavy]
     pad = int(np.ceil(SEARCH / SPACING)) * 2
@@ -64,20 +68,79 @@ def detect_cavity(receptor: Structure, seeds, *, method: str = "single") -> np.n
     if len(start):
         candidates = np.flatnonzero(allowed)[start[:, 1]]
         distance = np.linalg.norm(grid[candidates] - seeds[start[:, 0]], axis=1)
-        if method == "single":
-            front = candidates[[distance.argmin()]]
-        else:
-            order = np.lexsort((distance, start[:, 0]))
-            first = np.unique(start[order, 0], return_index=True)[1]
-            front = np.unique(candidates[order[first]])
-        jumps = np.concatenate([strides, -strides])
-        while len(front):
-            reached.flat[front] = True
-            adjacent = np.unique(front[:, None] + jumps)
-            front = adjacent[allowed.ravel()[adjacent] & ~reached.ravel()[adjacent]]
+        order = np.lexsort((distance, start[:, 0]))
+        first = np.unique(start[order, 0], return_index=True)[1]
+        front = np.unique(candidates[order[first]])
+        reached = _flood(allowed, front)
+        if method == "probe":
+            reached = _split_necks(reached, front)
     points = grid[reached.ravel()]
     points.flags.writeable = False
     return points
+
+
+def _flood(mask, front):
+    """Face-connected flood on a mask padded with at least one layer of False."""
+    strides = np.array(mask.strides) // mask.itemsize
+    jumps = np.concatenate([strides, -strides])
+    seen = np.zeros(mask.shape, bool)
+    while len(front):
+        seen.flat[front] = True
+        adjacent = np.unique(front[:, None] + jumps)
+        front = adjacent[mask.ravel()[adjacent] & ~seen.ravel()[adjacent]]
+    return seen
+
+
+def _split_necks(void, starts):
+    """Separate cores joined only through thin regions. Never trim a seeded core.
+
+    `void` needs a False border for flat neighbor offsets. Erode by one face layer:
+    a straight three-voxel-wide square passage still connects. Snap each start to its nearest
+    core through the original void, then grow only inside cores. Restore the removed
+    layer by competing face-distance floods. In a tie keep the seeded side.
+    """
+    core = void.copy()
+    for axis in range(3):
+        core &= np.roll(void, 1, axis) & np.roll(void, -1, axis)
+    if not core.any():
+        return void
+    # Every fringe voxel inherits the nearest core. Reverse the wave fronts from
+    # all seeds to find every tied core without assigning arbitrary component IDs.
+    strides = np.array(void.strides) // void.itemsize
+    jumps = np.concatenate([strides, -strides])
+    distance = np.full(void.size, -1, np.int32)
+    layer = np.flatnonzero(core)
+    distance[layer] = 0
+    levels = [layer]
+    while len(layer):
+        adjacent = np.unique(layer[:, None] + jumps)
+        layer = adjacent[void.ravel()[adjacent] & (distance[adjacent] < 0)]
+        if len(layer):
+            distance[layer] = len(levels)
+            levels.append(layer)
+    marked = np.zeros(void.size, bool)
+    marked[starts] = True
+    if len(starts) == 1:
+        # A single start cannot indicate the extent of the site. Protect a 6 Å
+        # walk through the void (not a sphere that could cross protein walls).
+        for _ in range(int(6.0 / SPACING)):
+            adjacent = np.flatnonzero(marked)[:, None] + jumps
+            marked[adjacent[void.ravel()[adjacent]]] = True
+        # A start stranded in a thin channel cannot reliably choose a side.
+        if not np.any(marked & core.ravel()):
+            return void
+    for depth in range(len(levels) - 1, 0, -1):
+        layer = levels[depth]
+        adjacent = layer[marked[layer], None] + jumps
+        marked[adjacent[distance[adjacent] == depth - 1]] = True
+    kept = _flood(core, np.flatnonzero(core.ravel() & marked))
+    if np.array_equal(kept, core):
+        return void
+    for layer in levels[1:]:
+        kept.flat[layer] = kept.ravel()[layer[:, None] + jumps].any(axis=1)
+    # If an entire seeded component is too thin to contain a core, there is no
+    # evidence of a neck within it. Keep it unchanged.
+    return kept | (void & (distance.reshape(void.shape) < 0))
 
 
 def _walls(occupied, free, strides):

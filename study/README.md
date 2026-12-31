@@ -392,6 +392,8 @@ go through:
 ### Cavity comparison on known sites
 
 Run `python study/check_cavities.py MIRROR results.jsonl --jobs 6` with fpocket 4.2.4 on PATH.
+The table below is the historical baseline before pruning. Use commit `5d27a8f` to reproduce
+the original `single` and unpruned `probe` rows.
 The same 91 eligible complexes as above were used; no unseen entries. Remove the largest free
 ligand and use either its heavy atoms or their centroid as seeds. Grid methods see the remaining
 nonwater heavy atoms; fpocket sees protein only. Match a ranked model by the closest alpha sphere
@@ -414,4 +416,20 @@ had such a partner. This is a warning about extent, not proof of a wrong pocket.
 
 Probe missed 7M8B with ligand seeds. Its median nonempty protein shell contained 410.5 atoms
 versus 292 for adaptive and 232 for single. Higher coverage comes with a larger selection;
-the original default is unchanged.
+the current ligand default is adaptive and the center default is probe.
+
+### Separating neighboring chambers
+
+The same 91 work cases were used to choose the single-start safeguard and measure the result.
+These are development results, not independent validation. No unseen structures were used.
+
+| Probe seeds | Median protein shell, before → after | ≥80% coverage | Mean coverage | Extra ligand |
+| --- | ---: | ---: | ---: | ---: |
+| Ligand atoms | 410.5 → 320.5 | 79 → 79 | 91.7% → 91.7% | 7 → 6 |
+| Centroid | 263 → 250 | 74 → 74 | 84.4% → 84.3% | 1 → 1 |
+
+Shell medians exclude empty cavities. The 6 Å atom shell shrank in 83 ligand-seeded and 60
+centroid-seeded cases. Ligand-seeded coverage and recovery of protein contacts within 4 Å of
+the pose were unchanged entry by entry. Centroid coverage fell in 6N7T (100% to 96.6%) and
+7BWR (23.4% to 12.5%). For ligand seeds only 1EXX stopped reaching an extra ligand. A smaller
+shell is not evidence by itself that a second biological site was excluded.

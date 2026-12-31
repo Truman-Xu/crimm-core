@@ -20,7 +20,7 @@ adaptors. The evidence behind each decision is in [SURVEY.md](SURVEY.md).
 conformer without expanding the assembly. Use `create_system` before repairs to retain the
 full decision record. Only a `Preparation` can enter `apply_force_field` or `relax_structure`.
 
-`select_pocket` uses a connected, locally enclosed void by default. `radius` is the distance
+`select_pocket` looks for local voids around the reference. `radius` is the distance
 from its nearest sample, not a limit on cavity growth. `define_cavity=False` measures from the
 point or ligand directly. `detect_cavity` ignores water and hydrogens, tests enclosure on a
 0.75 Å grid and limits the search to 8 Å from the seeds. Large, exposed or narrow sites may be
@@ -28,11 +28,24 @@ truncated or missed. Coordinates in `prep.cavity` are fixed at selection; export
 `cavity.npy`. If none are found, the atom mask is empty and local docking stops. Distance-based
 preparation checks still use the original reference in that case.
 
-`select_pocket(method=...)` accepts `single` (original default), `multi` (one start per seed),
+`select_pocket(method=...)` accepts `multi` (one start per seed),
 `adaptive` (multi with relaxed wall counts near the seeds), and `probe` (small-probe centers
 not covered by a large rolling probe). The probe radii are 0.9 and 4 Å; this is geometric
 accessibility, not an exterior-solvent connectivity test. The `radius` argument always controls
 the subsequent atom shell, not the probe radii. See the comparison in `study/README.md`.
+
+Ligand selection defaults to `adaptive`, even for one ligand atom. A coordinate defaults to
+`probe`. For `detect_cavity` alone, one point means probe and multiple points mean adaptive.
+
+Probe growth first keeps face-connected voids reached from seeds. To test for a bottleneck,
+remove one boundary layer: a core voxel must have all six face neighbors inside the void.
+A passage that still connects cores is wide enough. Map each start to its nearest core(s) by
+shortest face paths inside the void. With only one start, protect the whole neighborhood within
+eight steps (6 Å of grid travel) before mapping. If that neighborhood contains no core, retain
+the void rather than guessing which way to turn. Flood the selected cores, then restore boundary
+voxels whose nearest core is selected, including ties. Components with no core stay intact.
+The cut is a grid heuristic, not a measurement of a channel's physical diameter. Even after a
+cut, the subsequent atom shell can still reach a neighboring ligand.
 
 `crimm_core.adaptors.fpocket.predict` runs a separate optional program on protein heavy atoms;
 `fpocket.read` imports an existing output directory. `select_pocket(model=...)` accepts one

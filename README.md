@@ -47,6 +47,11 @@ topology, omm_system, positions = to_openmm(system)
 **Start with the notebook**: [examples/tour.ipynb](examples/tour.ipynb) goes through all of this
 with 3D views. It needs `pip install py3Dmol openmm jupyterlab`.
 
+`select_pocket(ligand="E")` uses adaptive enclosure. `select_pocket(center=(x, y, z))` uses
+rolling probes with a bottleneck check. Override either with `method="multi"`, `"adaptive"`
+or `"probe"`. `define_cavity=False` keeps direct-distance selection. The former `"single"`
+method was removed; omit `method` to use the new defaults.
+
 [Compare cavity methods and load fpocket models](examples/fpocket.ipynb). The external
 [fpocket](https://github.com/Discngine/fpocket) executable is optional; only `predict` requires it.
 
